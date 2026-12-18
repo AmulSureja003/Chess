@@ -61,11 +61,6 @@ MenuView MainMenu::getCurrentView() const
     return m_view;
 }
 
-GameMode MainMenu::getSelectedMode() const
-{
-    return m_selectedMode;
-}
-
 void MainMenu::updateLayout(sf::Vector2u windowSize)
 {
     if (windowSize.x == 0u || windowSize.y == 0u)
@@ -193,14 +188,12 @@ MenuAction MainMenu::handleLeftRelease(sf::Vector2f viewPos)
     {
         if (m_singlePlayerButton.handleLeftRelease(viewPos))
         {
-            m_selectedMode = GameMode::SinglePlayer;
             resetAllButtons();
             m_view = MenuView::DifficultySelect;
             return MenuAction::None;
         }
         if (m_multiplayerButton.handleLeftRelease(viewPos))
         {
-            m_selectedMode = GameMode::Multiplayer;
             resetAllButtons();
             return MenuAction::StartMultiplayer;
         }
