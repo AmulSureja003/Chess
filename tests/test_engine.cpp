@@ -1650,7 +1650,7 @@ void testFideLawsSanAndEdgeCases()
         snap.castlingRights = chess::CastlingRights{};
         CHECK(g.restoreFromSnapshot(snap));
         CHECK(g.makeMove(*chess::Position::fromAlgebraic("a1"), *chess::Position::fromAlgebraic("e5")));
-        CHECK(g.getMoveHistory().back().notation == "Qa1e5");
+        CHECK(g.getMoveHistory().back().notation == "Qa1e5+");
     }
     {
         // Result notation check: Fool's Mate -> 0-1 + Qh4#

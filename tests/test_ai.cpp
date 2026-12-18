@@ -380,6 +380,98 @@ void testAsyncControllerCancellationAndPersistence()
     std::filesystem::remove_all(tempRoot, ec);
 }
 
+void testControllerStopsAfterGameEndAndExecutesEnPassant()
+{
+    chess::ai::AISearchConfig fastCfg;
+    fastCfg.mediumDepth = 2;
+    fastCfg.expertDepth = 4;
+    fastCfg.randomSeed = 13u;
+
+    chess::GameController controller(fastCfg);
+
+    // 1. Controller does NOT start AI worker when human move ends match in Checkmate
+    {
+        chess::GameSnapshot snap = controller.getGame().exportSnapshot();
+        snap.gameMode = chess::GameMode::SinglePlayer;
+        snap.difficulty = chess::Difficulty::Medium;
+        snap.currentTurn = chess::PieceColor::White;
+        snap.castlingRights = chess::CastlingRights{};
+        snap.enPassantTarget.reset();
+        snap.pieces = {
+            {alg("g8"), chess::PieceType::King, chess::PieceColor::Black, true},
+            {alg("f7"), chess::PieceType::Pawn, chess::PieceColor::Black, false},
+            {alg("g7"), chess::PieceType::Pawn, chess::PieceColor::Black, false},
+            {alg("h7"), chess::PieceType::Pawn, chess::PieceColor::Black, false},
+            {alg("a1"), chess::PieceType::Rook, chess::PieceColor::White, false},
+            {alg("g1"), chess::PieceType::King, chess::PieceColor::White, true}
+        };
+        CHECK(controller.restoreFromSnapshot(snap));
+        CHECK(!controller.isComputerThinking());
+        CHECK(controller.tryHumanMove(alg("a1"), alg("a8")));
+        CHECK(controller.getGame().isGameOver());
+        CHECK(controller.getGame().getStatus() == chess::GameStatus::Checkmate);
+        CHECK(!controller.isComputerThinking());
+        CHECK(!controller.update());
+    }
+
+    // 2. Controller does NOT start AI worker when human move ends match in Stalemate
+    {
+        controller.startNewGame(chess::Difficulty::Medium, chess::GameMode::SinglePlayer);
+        chess::GameSnapshot snap = controller.getGame().exportSnapshot();
+        snap.currentTurn = chess::PieceColor::White;
+        snap.castlingRights = chess::CastlingRights{};
+        snap.enPassantTarget.reset();
+        snap.pieces = {
+            {alg("h8"), chess::PieceType::King, chess::PieceColor::Black, true},
+            {alg("f6"), chess::PieceType::King, chess::PieceColor::White, true},
+            {alg("g5"), chess::PieceType::Queen, chess::PieceColor::White, true}
+        };
+        CHECK(controller.restoreFromSnapshot(snap));
+        CHECK(controller.tryHumanMove(alg("g5"), alg("g6")));
+        CHECK(controller.getGame().isGameOver());
+        CHECK(controller.getGame().getStatus() == chess::GameStatus::Stalemate);
+        CHECK(!controller.isComputerThinking());
+        CHECK(!controller.update());
+    }
+
+    // 3. Computer executes forced En Passant capture via async GameController cleanly
+    {
+        controller.startNewGame(chess::Difficulty::Easy, chess::GameMode::SinglePlayer);
+        chess::GameSnapshot snap = controller.getGame().exportSnapshot();
+        snap.currentTurn = chess::PieceColor::White;
+        snap.castlingRights = chess::CastlingRights{};
+        snap.enPassantTarget.reset();
+        snap.pieces = {
+            {alg("a8"), chess::PieceType::King, chess::PieceColor::Black, true},
+            {alg("a7"), chess::PieceType::Pawn, chess::PieceColor::Black, false},
+            {alg("c4"), chess::PieceType::Pawn, chess::PieceColor::Black, true},
+            {alg("c7"), chess::PieceType::King, chess::PieceColor::White, true},
+            {alg("a6"), chess::PieceType::Pawn, chess::PieceColor::White, true},
+            {alg("b2"), chess::PieceType::Pawn, chess::PieceColor::White, false},
+            {alg("c3"), chess::PieceType::Knight, chess::PieceColor::White, true}
+        };
+        CHECK(controller.restoreFromSnapshot(snap));
+        CHECK(controller.tryHumanMove(alg("b2"), alg("b4")));
+        CHECK(controller.isComputerThinking());
+
+        bool applied = false;
+        const auto t0 = std::chrono::steady_clock::now();
+        while (!applied && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5))
+        {
+            applied = controller.update();
+            if (!applied)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        }
+        CHECK(applied);
+        CHECK(controller.getGame().getBoard().isEmpty(alg("b4")));
+        CHECK(controller.getGame().getBoard().getPiece(alg("b3")) != nullptr);
+        CHECK(controller.getGame().getBoard().getPiece(alg("b3"))->getColor() == chess::PieceColor::Black);
+        CHECK(controller.getGame().getPlayer2().getScore() == 1);
+    }
+}
+
 } // namespace
 
 int main()
@@ -388,6 +480,7 @@ int main()
     testAllDifficultiesAndTacticalSearch();
     testAiSpecialMovesCheckAndPromotion();
     testAsyncControllerCancellationAndPersistence();
+    testControllerStopsAfterGameEndAndExecutesEnPassant();
 
     if (g_failures > 0)
     {
