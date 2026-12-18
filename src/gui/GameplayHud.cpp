@@ -1,5 +1,6 @@
 #include "gui/GameplayHud.hpp"
 #include "gui/Renderer.hpp"
+#include "gui/UiHelpers.hpp"
 
 #include <SFML/Graphics/CircleShape.hpp>
 #include <SFML/Graphics/Color.hpp>
@@ -230,11 +231,13 @@ void GameplayHud::render(sf::RenderTarget& target,
         }
         sf::Text turnText(*font, turnLine, lineSize);
         turnText.setFillColor(PRIMARY_TEXT_COLOR);
+        fitTextToWidth(turnText, m_statusCard.size.x - 24.f, 10u);
         turnText.setPosition({leftX, m_statusCard.position.y + m_statusCard.size.y * 0.40f});
         target.draw(turnText);
 
         sf::Text statusText(*font, statusLabel(game, m_computerThinking), lineSize);
         statusText.setFillColor(PRIMARY_TEXT_COLOR);
+        fitTextToWidth(statusText, m_statusCard.size.x - 24.f, 10u);
         statusText.setPosition({leftX, m_statusCard.position.y + m_statusCard.size.y * 0.68f});
         target.draw(statusText);
     }
@@ -292,17 +295,11 @@ std::string GameplayHud::statusLabel(const Game& game, bool computerThinking)
     case GameStatus::InProgress:
         return "Status: In Progress";
     case GameStatus::Check:
-        return "Status: Check!";
+        return "Check - " + game.getPlayerDisplayName(game.getCurrentTurn()) + "!";
     case GameStatus::Checkmate:
     {
-        const auto winner = game.getWinner();
-        if (game.isSinglePlayer())
-        {
-            return (winner == PieceColor::White) ? "Checkmate - Player Wins"
-                                                 : "Checkmate - Computer Wins";
-        }
-        return (winner == PieceColor::White) ? "Checkmate - Player 1 Wins"
-                                             : "Checkmate - Player 2 Wins";
+        const PieceColor winColor = game.getWinner().value_or(PieceColor::White);
+        return "Checkmate - " + game.getPlayerDisplayName(winColor) + " Wins";
     }
     case GameStatus::Stalemate:
         return "Draw - Stalemate";
@@ -387,18 +384,22 @@ void GameplayHud::drawPlayerCard(sf::RenderTarget& target,
         const std::string colorTag =
             (player.getColor() == PieceColor::White) ? " (White)" : " (Black)";
 
-        sf::Text nameText(*font, player.getDisplayName(mode) + colorTag, textSize);
-        nameText.setFillColor(isActiveTurn ? PRIMARY_TEXT_COLOR : SECONDARY_TEXT_COLOR);
-        nameText.setPosition({cardBounds.position.x + pad + (isActiveTurn ? 16.f : 0.f),
-                              cardBounds.position.y + pad});
-        target.draw(nameText);
-
         sf::Text scoreText(*font, "Score: " + std::to_string(player.getScore()), textSize);
         scoreText.setFillColor(PRIMARY_TEXT_COLOR);
         const sf::FloatRect scoreBounds = scoreText.getLocalBounds();
         scoreText.setPosition({cardBounds.position.x + cardBounds.size.x - pad -
                                    scoreBounds.size.x - scoreBounds.position.x,
                                cardBounds.position.y + pad});
+
+        const float activeOffset = isActiveTurn ? 16.f : 0.f;
+        const float maxNameW =
+            std::max(40.f, cardBounds.size.x - (2.f * pad) - activeOffset - scoreBounds.size.x - 10.f);
+        sf::Text nameText(*font, player.getDisplayName(mode) + colorTag, textSize);
+        nameText.setFillColor(isActiveTurn ? PRIMARY_TEXT_COLOR : SECONDARY_TEXT_COLOR);
+        fitTextToWidth(nameText, maxNameW, 9u);
+        nameText.setPosition({cardBounds.position.x + pad + activeOffset,
+                              cardBounds.position.y + pad});
+        target.draw(nameText);
         target.draw(scoreText);
     }
 

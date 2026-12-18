@@ -179,15 +179,25 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
                        ? "Stalemate"
                        : drawReasonDisplayName(m_record.drawReason));
 
-        std::string row1Text = "Mode: " + gameModeDisplayName(m_record.gameMode);
-        if (m_record.gameMode == GameMode::SinglePlayer && m_record.difficulty.has_value())
+        std::string row1Text;
+        if (m_record.gameMode == GameMode::SinglePlayer)
         {
-            row1Text += "   |   Difficulty: " + difficultyDisplayName(*m_record.difficulty);
+            row1Text = "Mode: " + gameModeDisplayName(m_record.gameMode);
+            if (m_record.difficulty.has_value())
+            {
+                row1Text += "   |   Difficulty: " + difficultyDisplayName(*m_record.difficulty);
+            }
+        }
+        else
+        {
+            row1Text = "Multiplayer: " + m_record.player1Name + " (White) vs " +
+                       m_record.player2Name + " (Black)";
         }
         row1Text += "   |   " + m_record.completedAt;
 
         sf::Text row1(*font, row1Text, 13);
         row1.setFillColor(PRIMARY_TEXT);
+        fitTextToWidth(row1, m_summaryBox.size.x - 28.f, 10u);
         row1.setPosition({sx, sy});
         target.draw(row1);
 
@@ -198,11 +208,14 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
         sf::Text row2(*font,
                       "Result: " + outcomeDisplayName(m_record.outcome,
                                                         m_record.finalStatus,
-                                                        m_record.gameMode) +
+                                                        m_record.gameMode,
+                                                        m_record.player1Name,
+                                                        m_record.player2Name) +
                           " (" + resultToken + ")   |   Reason: " + reason +
                           "   |   Moves: " + std::to_string(m_record.totalMoves),
                       13);
         row2.setFillColor(SECONDARY_TEXT);
+        fitTextToWidth(row2, m_summaryBox.size.x - 28.f, 10u);
         row2.setPosition({sx, sy + 32.f});
         target.draw(row2);
 
@@ -210,10 +223,13 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
             (m_record.gameMode == GameMode::SinglePlayer)
                 ? ("Scores:  Player (White): " + std::to_string(m_record.whiteScore) +
                    "   |   Computer (Black): " + std::to_string(m_record.blackScore))
-                : ("Scores:  Player 1 (White): " + std::to_string(m_record.whiteScore) +
-                   "   |   Player 2 (Black): " + std::to_string(m_record.blackScore));
+                : ("Scores:  " + m_record.player1Name + " (White): " +
+                   std::to_string(m_record.whiteScore) +
+                   "   |   " + m_record.player2Name + " (Black): " +
+                   std::to_string(m_record.blackScore));
         sf::Text row3(*font, scoresStr, 13);
         row3.setFillColor(PRIMARY_TEXT);
+        fitTextToWidth(row3, m_summaryBox.size.x - 28.f, 10u);
         row3.setPosition({sx, sy + 64.f});
         target.draw(row3);
 

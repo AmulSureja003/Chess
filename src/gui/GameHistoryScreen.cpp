@@ -236,16 +236,23 @@ void GameHistoryScreen::render(sf::RenderTarget& target, const sf::Font* font) c
                 const float topY = m_rowBounds[i].position.y + 10.f;
                 const float subY = m_rowBounds[i].position.y + m_rowBounds[i].size.y * 0.54f;
 
-                std::string line1Text =
-                    rec.gameId +
-                    "  |  " + gameModeDisplayName(rec.gameMode);
-                if (rec.gameMode == GameMode::SinglePlayer && rec.difficulty.has_value())
+                std::string line1Text = rec.gameId + "  |  ";
+                if (rec.gameMode == GameMode::SinglePlayer)
                 {
-                    line1Text += "  |  " + difficultyDisplayName(*rec.difficulty);
+                    line1Text += gameModeDisplayName(rec.gameMode);
+                    if (rec.difficulty.has_value())
+                    {
+                        line1Text += "  |  " + difficultyDisplayName(*rec.difficulty);
+                    }
+                }
+                else
+                {
+                    line1Text += rec.player1Name + " vs " + rec.player2Name;
                 }
                 line1Text += "  |  " + rec.completedAt;
                 sf::Text line1(*font, line1Text, 12);
                 line1.setFillColor(PRIMARY_TEXT);
+                fitTextToWidth(line1, m_rowBounds[i].size.x - 28.f, 10u);
                 line1.setPosition({x, topY});
                 target.draw(line1);
 
@@ -253,15 +260,20 @@ void GameHistoryScreen::render(sf::RenderTarget& target, const sf::Font* font) c
                     (rec.gameMode == GameMode::SinglePlayer)
                         ? ("Player: " + std::to_string(rec.whiteScore) +
                            "  Computer: " + std::to_string(rec.blackScore))
-                        : ("P1: " + std::to_string(rec.whiteScore) +
-                           "  P2: " + std::to_string(rec.blackScore));
+                        : (rec.player1Name + ": " + std::to_string(rec.whiteScore) +
+                           "  " + rec.player2Name + ": " + std::to_string(rec.blackScore));
                 const std::string line2Text =
-                    outcomeDisplayName(rec.outcome, rec.finalStatus, rec.gameMode) +
+                    outcomeDisplayName(rec.outcome,
+                                       rec.finalStatus,
+                                       rec.gameMode,
+                                       rec.player1Name,
+                                       rec.player2Name) +
                     " (" + formatReasonBadge(rec) + ")" +
                     "   |   " + scoreText +
                     "   |   Moves: " + std::to_string(rec.totalMoves);
                 sf::Text line2(*font, line2Text, 13);
                 line2.setFillColor(SECONDARY_TEXT);
+                fitTextToWidth(line2, m_rowBounds[i].size.x - 28.f, 10u);
                 line2.setPosition({x, subY});
                 target.draw(line2);
             }

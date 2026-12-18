@@ -1,5 +1,6 @@
 #include "gui/ModalDialog.hpp"
 #include "gui/Renderer.hpp"
+#include "gui/UiHelpers.hpp"
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RectangleShape.hpp>
@@ -339,16 +340,12 @@ bool ModalDialog::openGameOver(const Game& game)
     m_type = DialogType::GameOver;
     if (game.getStatus() == GameStatus::Checkmate)
     {
-        const auto winner = game.getWinner();
-        if (game.isSinglePlayer())
-        {
-            m_title = (winner == PieceColor::White) ? "PLAYER WINS!" : "COMPUTER WINS!";
-        }
-        else
-        {
-            m_title = (winner == PieceColor::White) ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
-        }
-        m_message = "Reason: Checkmate";
+        const PieceColor winColor = game.getWinner().value_or(PieceColor::White);
+        const PieceColor loseColor = oppositeColor(winColor);
+        const std::string winnerName = game.getPlayerDisplayName(winColor);
+        const std::string loserName = game.getPlayerDisplayName(loseColor);
+        m_title = winnerName + " Wins!";
+        m_message = "Checkmate - " + loserName + " checkmated";
     }
     else
     {
@@ -356,20 +353,12 @@ bool ModalDialog::openGameOver(const Game& game)
         m_message = formatDrawReason(game.getDrawReason());
     }
 
-    if (game.isSinglePlayer())
-    {
-        m_scoresLine = "Final Scores  |  Player: " +
-                       std::to_string(game.getPlayer1().getScore()) +
-                       "    Computer: " +
-                       std::to_string(game.getPlayer2().getScore());
-    }
-    else
-    {
-        m_scoresLine = "Final Scores  |  Player 1: " +
-                       std::to_string(game.getPlayer1().getScore()) +
-                       "    Player 2: " +
-                       std::to_string(game.getPlayer2().getScore());
-    }
+    const std::string p1Name = game.getPlayer1().getDisplayName(game.getGameMode());
+    const std::string p2Name = game.getPlayer2().getDisplayName(game.getGameMode());
+    m_scoresLine = "Final Scores  |  " + p1Name + ": " +
+                   std::to_string(game.getPlayer1().getScore()) +
+                   "    " + p2Name + ": " +
+                   std::to_string(game.getPlayer2().getScore());
 
     m_primaryButton.setLabel("Restart Game");
     m_secondaryButton.setLabel("Main Menu");
@@ -634,6 +623,7 @@ void ModalDialog::render(sf::RenderTarget& target,
 
         sf::Text titleText(*font, m_title, titleSize);
         titleText.setFillColor(TITLE_COLOR);
+        fitTextToWidth(titleText, m_cardBounds.size.x - 36.f, 13u);
         titleText.setOrigin(titleText.getLocalBounds().getCenter());
         titleText.setPosition({m_cardBounds.getCenter().x,
                                m_cardBounds.position.y + m_cardBounds.size.y * titleYRatio});
@@ -641,6 +631,7 @@ void ModalDialog::render(sf::RenderTarget& target,
 
         sf::Text msgText(*font, m_message, msgSize);
         msgText.setFillColor(MESSAGE_COLOR);
+        fitTextToWidth(msgText, m_cardBounds.size.x - 36.f, 10u);
         msgText.setOrigin(msgText.getLocalBounds().getCenter());
         msgText.setPosition({m_cardBounds.getCenter().x,
                              m_cardBounds.position.y + m_cardBounds.size.y * msgYRatio});
@@ -662,6 +653,7 @@ void ModalDialog::render(sf::RenderTarget& target,
 
             sf::Text scoreText(*font, m_scoresLine, msgSize);
             scoreText.setFillColor(TITLE_COLOR);
+            fitTextToWidth(scoreText, boxW - 16.f, 9u);
             scoreText.setOrigin(scoreText.getLocalBounds().getCenter());
             scoreText.setPosition(scoreBox.getGlobalBounds().getCenter());
             target.draw(scoreText);

@@ -246,22 +246,22 @@ void SavedGamesScreen::render(sf::RenderTarget& target, const sf::Font* font) co
                 target.draw(line1);
 
                 std::string turnText;
+                std::string scoreLabel;
                 if (save.gameMode == GameMode::SinglePlayer)
                 {
                     turnText = (save.currentTurn == PieceColor::White) ? "Player (White)"
                                                                        : "Computer (Black)";
+                    scoreLabel = "Scores: You " + std::to_string(save.whiteScore) +
+                                 " - CPU " + std::to_string(save.blackScore);
                 }
                 else
                 {
-                    turnText = (save.currentTurn == PieceColor::White) ? "Player 1 (White)"
-                                                                       : "Player 2 (Black)";
+                    turnText = (save.currentTurn == PieceColor::White)
+                                   ? (save.player1Name + " (White)")
+                                   : (save.player2Name + " (Black)");
+                    scoreLabel = "Scores: " + save.player1Name + " " + std::to_string(save.whiteScore) +
+                                 " - " + save.player2Name + " " + std::to_string(save.blackScore);
                 }
-                const std::string scoreLabel =
-                    (save.gameMode == GameMode::SinglePlayer)
-                        ? ("Scores: You " + std::to_string(save.whiteScore) +
-                           " - CPU " + std::to_string(save.blackScore))
-                        : ("Scores: P1 " + std::to_string(save.whiteScore) +
-                           " - P2 " + std::to_string(save.blackScore));
                 const std::string subLine =
                     "Turn: " + turnText +
                     "  |  " + scoreLabel +
@@ -269,6 +269,7 @@ void SavedGamesScreen::render(sf::RenderTarget& target, const sf::Font* font) co
 
                 sf::Text line2(*font, subLine, 13);
                 line2.setFillColor(SECONDARY_TEXT);
+                fitTextToWidth(line2, m_rowBounds[i].size.x - 28.f, 10u);
                 line2.setPosition({x, subY});
                 target.draw(line2);
             }
