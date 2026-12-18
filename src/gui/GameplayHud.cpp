@@ -128,11 +128,18 @@ void GameplayHud::updateLayout(const sf::FloatRect& sidebarBounds)
 
 void GameplayHud::syncWithGame(const Game& game)
 {
+    m_computerThinking = game.isComputerTurn();
     const bool claimAvailable =
-        game.canClaimThreefoldRepetition() || game.canClaimFiftyMoveRule();
+        !m_computerThinking &&
+        (game.canClaimThreefoldRepetition() || game.canClaimFiftyMoveRule());
     m_claimDrawVisible = claimAvailable;
     m_claimDrawButton.setEnabled(claimAvailable);
     m_saveButton.setEnabled(game.canSaveGame());
+}
+
+void GameplayHud::setComputerThinking(bool thinking)
+{
+    m_computerThinking = thinking;
 }
 
 void GameplayHud::handleMouseMove(sf::Vector2f viewPos)
@@ -195,25 +202,38 @@ void GameplayHud::render(sf::RenderTarget& target,
     if (font != nullptr)
     {
         const unsigned int lineSize =
-            static_cast<unsigned int>(std::clamp(m_statusCard.size.y * 0.17f, 12.f, 16.f));
+            static_cast<unsigned int>(std::clamp(m_statusCard.size.y * 0.165f, 11.f, 15.f));
         const float leftX = m_statusCard.position.x + 12.f;
 
-        sf::Text modeText(*font, "Difficulty: " + difficultyLabel(game.getDifficulty()), lineSize);
+        const std::string modePrefix =
+            game.isSinglePlayer() ? "Single Player" : "Multiplayer";
+        sf::Text modeText(*font,
+                          modePrefix + "  |  " + difficultyLabel(game.getDifficulty()),
+                          lineSize);
         modeText.setFillColor(SECONDARY_TEXT_COLOR);
         modeText.setPosition({leftX, m_statusCard.position.y + m_statusCard.size.y * 0.12f});
         target.draw(modeText);
 
-        const std::string turnLine =
-            game.isGameOver()
-                ? "Match Finished"
-                : ("Turn: " + game.getActivePlayer().getDisplayName() +
-                   (game.getCurrentTurn() == PieceColor::White ? " (White)" : " (Black)"));
+        std::string turnLine;
+        if (game.isGameOver())
+        {
+            turnLine = "Match Finished";
+        }
+        else if (m_computerThinking || game.isComputerTurn())
+        {
+            turnLine = "Turn: Computer (Black)";
+        }
+        else
+        {
+            turnLine = "Turn: " + game.getActivePlayer().getDisplayName(game.getGameMode()) +
+                       (game.getCurrentTurn() == PieceColor::White ? " (White)" : " (Black)");
+        }
         sf::Text turnText(*font, turnLine, lineSize);
         turnText.setFillColor(PRIMARY_TEXT_COLOR);
         turnText.setPosition({leftX, m_statusCard.position.y + m_statusCard.size.y * 0.40f});
         target.draw(turnText);
 
-        sf::Text statusText(*font, statusLabel(game), lineSize);
+        sf::Text statusText(*font, statusLabel(game, m_computerThinking), lineSize);
         statusText.setFillColor(PRIMARY_TEXT_COLOR);
         statusText.setPosition({leftX, m_statusCard.position.y + m_statusCard.size.y * 0.68f});
         target.draw(statusText);
@@ -222,8 +242,20 @@ void GameplayHud::render(sf::RenderTarget& target,
     const bool whiteActive = !game.isGameOver() && game.getCurrentTurn() == PieceColor::White;
     const bool blackActive = !game.isGameOver() && game.getCurrentTurn() == PieceColor::Black;
 
-    drawPlayerCard(target, resources, m_player2Card, game.getPlayer2(), blackActive, font);
-    drawPlayerCard(target, resources, m_player1Card, game.getPlayer1(), whiteActive, font);
+    drawPlayerCard(target,
+                   resources,
+                   m_player2Card,
+                   game.getPlayer2(),
+                   game.getGameMode(),
+                   blackActive,
+                   font);
+    drawPlayerCard(target,
+                   resources,
+                   m_player1Card,
+                   game.getPlayer1(),
+                   game.getGameMode(),
+                   whiteActive,
+                   font);
 
     if (m_claimDrawVisible)
     {
@@ -248,8 +280,13 @@ std::string GameplayHud::difficultyLabel(Difficulty difficulty)
     return "Medium";
 }
 
-std::string GameplayHud::statusLabel(const Game& game)
+std::string GameplayHud::statusLabel(const Game& game, bool computerThinking)
 {
+    if (!game.isGameOver() && (computerThinking || game.isComputerTurn()))
+    {
+        return "Computer is thinking...";
+    }
+
     switch (game.getStatus())
     {
     case GameStatus::InProgress:
@@ -259,11 +296,13 @@ std::string GameplayHud::statusLabel(const Game& game)
     case GameStatus::Checkmate:
     {
         const auto winner = game.getWinner();
-        if (winner == PieceColor::White)
+        if (game.isSinglePlayer())
         {
-            return "Checkmate - Player 1 Wins";
+            return (winner == PieceColor::White) ? "Checkmate - Player Wins"
+                                                 : "Checkmate - Computer Wins";
         }
-        return "Checkmate - Player 2 Wins";
+        return (winner == PieceColor::White) ? "Checkmate - Player 1 Wins"
+                                             : "Checkmate - Player 2 Wins";
     }
     case GameStatus::Stalemate:
         return "Draw - Stalemate";
@@ -317,6 +356,7 @@ void GameplayHud::drawPlayerCard(sf::RenderTarget& target,
                                  const resources::ResourceManager& resources,
                                  const sf::FloatRect& cardBounds,
                                  const Player& player,
+                                 GameMode mode,
                                  bool isActiveTurn,
                                  const sf::Font* font) const
 {
@@ -347,7 +387,7 @@ void GameplayHud::drawPlayerCard(sf::RenderTarget& target,
         const std::string colorTag =
             (player.getColor() == PieceColor::White) ? " (White)" : " (Black)";
 
-        sf::Text nameText(*font, player.getDisplayName() + colorTag, textSize);
+        sf::Text nameText(*font, player.getDisplayName(mode) + colorTag, textSize);
         nameText.setFillColor(isActiveTurn ? PRIMARY_TEXT_COLOR : SECONDARY_TEXT_COLOR);
         nameText.setPosition({cardBounds.position.x + pad + (isActiveTurn ? 16.f : 0.f),
                               cardBounds.position.y + pad});

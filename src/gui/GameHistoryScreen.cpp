@@ -238,18 +238,24 @@ void GameHistoryScreen::render(sf::RenderTarget& target, const sf::Font* font) c
 
                 const std::string line1Text =
                     rec.gameId +
-                    "   |   " + rec.completedAt +
-                    "   |   Difficulty: " + difficultyDisplayName(rec.difficulty);
-                sf::Text line1(*font, line1Text, 13);
+                    "  |  " + gameModeDisplayName(rec.gameMode) +
+                    "  |  " + difficultyDisplayName(rec.difficulty) +
+                    "  |  " + rec.completedAt;
+                sf::Text line1(*font, line1Text, 12);
                 line1.setFillColor(PRIMARY_TEXT);
                 line1.setPosition({x, topY});
                 target.draw(line1);
 
+                const std::string scoreText =
+                    (rec.gameMode == GameMode::SinglePlayer)
+                        ? ("Player: " + std::to_string(rec.whiteScore) +
+                           "  Computer: " + std::to_string(rec.blackScore))
+                        : ("P1: " + std::to_string(rec.whiteScore) +
+                           "  P2: " + std::to_string(rec.blackScore));
                 const std::string line2Text =
-                    outcomeDisplayName(rec.outcome, rec.finalStatus) +
+                    outcomeDisplayName(rec.outcome, rec.finalStatus, rec.gameMode) +
                     " (" + formatReasonBadge(rec) + ")" +
-                    "   |   P1: " + std::to_string(rec.whiteScore) +
-                    "  P2: " + std::to_string(rec.blackScore) +
+                    "   |   " + scoreText +
                     "   |   Moves: " + std::to_string(rec.totalMoves);
                 sf::Text line2(*font, line2Text, 13);
                 line2.setFillColor(SECONDARY_TEXT);

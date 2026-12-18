@@ -109,6 +109,7 @@ bool SaveGameManager::listSavedGames(std::vector<SavedGameSummary>& outSummaries
         summary.gameId = data.snapshot.gameId;
         summary.formatVersion = data.formatVersion;
         summary.savedAt = data.savedAt;
+        summary.gameMode = data.snapshot.gameMode;
         summary.difficulty = data.snapshot.difficulty;
         summary.currentTurn = data.snapshot.currentTurn;
         summary.status = data.snapshot.status;

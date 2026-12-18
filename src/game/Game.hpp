@@ -27,6 +27,7 @@ struct PieceSnapshot
 struct GameSnapshot
 {
     std::string gameId;
+    GameMode gameMode = GameMode::Multiplayer;
     Difficulty difficulty = Difficulty::Medium;
     PieceColor currentTurn = PieceColor::White;
     GameStatus status = GameStatus::InProgress;
@@ -49,9 +50,10 @@ struct GameSnapshot
 class Game
 {
 public:
-    explicit Game(Difficulty difficulty = Difficulty::Medium);
+    explicit Game(Difficulty difficulty = Difficulty::Medium,
+                  GameMode mode = GameMode::Multiplayer);
 
-    void startNewGame(Difficulty difficulty);
+    void startNewGame(Difficulty difficulty, GameMode mode = GameMode::Multiplayer);
     void reset();
 
     const Board& getBoard() const;
@@ -60,6 +62,9 @@ public:
     const Player& getPlayer2() const;
     const Player& getActivePlayer() const;
     PieceColor getCurrentTurn() const;
+    GameMode getGameMode() const;
+    bool isSinglePlayer() const;
+    bool isComputerTurn() const;
     Difficulty getDifficulty() const;
     GameStatus getStatus() const;
     GameState getState() const;
@@ -85,7 +90,9 @@ public:
     bool isMoveHighlightingEnabled() const;
     std::vector<Position> getLegalDestinations(const Position& from) const;
 
-    bool makeMove(const Position& from, const Position& to);
+    bool makeMove(const Position& from,
+                  const Position& to,
+                  std::optional<PieceType> promotionChoice = std::nullopt);
     bool completePromotion(PieceType promotionType);
 
     bool canClaimThreefoldRepetition() const;
@@ -157,6 +164,7 @@ private:
     GameRules m_rules;
 
     std::string m_gameId;
+    GameMode m_mode = GameMode::Multiplayer;
     Difficulty m_difficulty = Difficulty::Medium;
     PieceColor m_currentTurn = PieceColor::White;
     GameStatus m_status = GameStatus::InProgress;

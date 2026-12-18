@@ -31,6 +31,7 @@ public:
 
     void updateLayout(const sf::FloatRect& sidebarBounds);
     void syncWithGame(const Game& game);
+    void setComputerThinking(bool thinking);
 
     void handleMouseMove(sf::Vector2f viewPos);
     void handleLeftPress(sf::Vector2f viewPos);
@@ -41,7 +42,7 @@ public:
                 const Game& game) const;
 
     static std::string difficultyLabel(Difficulty difficulty);
-    static std::string statusLabel(const Game& game);
+    static std::string statusLabel(const Game& game, bool computerThinking = false);
 
     const sf::FloatRect& getStatusCardBounds() const;
     const sf::FloatRect& getPlayer1CardBounds() const;
@@ -57,6 +58,7 @@ private:
                         const resources::ResourceManager& resources,
                         const sf::FloatRect& cardBounds,
                         const Player& player,
+                        GameMode mode,
                         bool isActiveTurn,
                         const sf::Font* font) const;
 
@@ -70,6 +72,7 @@ private:
     Button m_restartButton;
     Button m_mainMenuButton;
     bool m_claimDrawVisible = false;
+    bool m_computerThinking = false;
 };
 
 } // namespace chess::gui

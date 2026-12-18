@@ -62,6 +62,23 @@ target_include_directories(chess_engine PUBLIC
 chess_configure_target(chess_engine FALSE)
 
 # ---------------------------------------------------------------------------
+# Pure C++17 Chess AI & Turn Controller Library (strictly independent of SFML)
+# ---------------------------------------------------------------------------
+find_package(Threads REQUIRED)
+
+add_library(chess_ai STATIC
+    src/ai/BoardEvaluator.cpp
+    src/ai/ChessAI.cpp
+    src/ai/ComputerPlayer.cpp
+    src/game/GameController.cpp
+)
+target_link_libraries(chess_ai PUBLIC
+    chess_engine
+    Threads::Threads
+)
+chess_configure_target(chess_ai FALSE)
+
+# ---------------------------------------------------------------------------
 # JSON & SFML 3.x Dependencies (pinned releases, offline/headless storage + UI)
 # ---------------------------------------------------------------------------
 set(JSON_BuildTests OFF CACHE BOOL "Build nlohmann_json unit tests" FORCE)
@@ -125,6 +142,7 @@ add_executable(ChessGame
 )
 target_link_libraries(ChessGame PRIVATE
     chess_engine
+    chess_ai
     chess_storage
     SFML::Graphics
     SFML::Window
@@ -200,6 +218,20 @@ chess_configure_target(storage_tests TRUE)
 add_test(NAME StorageTests COMMAND storage_tests)
 
 # ---------------------------------------------------------------------------
+# Automated AI & Multithreaded GameController Tests (headless C++17)
+# ---------------------------------------------------------------------------
+add_executable(ai_tests
+    tests/test_ai.cpp
+)
+target_link_libraries(ai_tests PRIVATE
+    chess_ai
+    chess_storage
+)
+chess_configure_target(ai_tests TRUE)
+
+add_test(NAME ChessAiTests COMMAND ai_tests)
+
+# ---------------------------------------------------------------------------
 # Graphical Board & Resource Verification Tests (offscreen RenderTexture)
 # ---------------------------------------------------------------------------
 add_executable(gui_board_tests
@@ -221,6 +253,7 @@ add_executable(gui_board_tests
 )
 target_link_libraries(gui_board_tests PRIVATE
     chess_engine
+    chess_ai
     chess_storage
     SFML::Graphics
     SFML::Window

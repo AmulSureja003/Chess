@@ -17,6 +17,7 @@ public:
     PieceColor getColor() const;
     int getPlayerNumber() const;
     std::string getDisplayName() const;
+    std::string getDisplayName(GameMode mode) const;
 
     int getScore() const;
     const std::vector<PieceType>& getCapturedPieces() const;

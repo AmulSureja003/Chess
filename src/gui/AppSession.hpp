@@ -1,7 +1,9 @@
 #pragma once
 
+#include "ai/ChessAI.hpp"
 #include "engine/ChessTypes.hpp"
 #include "game/Game.hpp"
+#include "game/GameController.hpp"
 #include "gui/GameHistoryDetailsScreen.hpp"
 #include "gui/GameHistoryScreen.hpp"
 #include "gui/GameplayHud.hpp"
@@ -27,6 +29,7 @@ namespace chess::gui
 enum class AppState
 {
     MainMenu,
+    ModeSelection,
     DifficultySelection,
     SavedGames,
     GameHistory,
@@ -37,11 +40,13 @@ enum class AppState
     GameOver
 };
 
-// Coordinates top-level application states, modal dialogs, persistence, and gameplay subsystems
+// Coordinates application states, async AI turns, modal dialogs, persistence, and gameplay UI
 class AppSession
 {
 public:
-    explicit AppSession(storage::FileStorage storage = {});
+    explicit AppSession(storage::FileStorage storage = {},
+                        ai::AISearchConfig aiConfig = {});
+    ~AppSession();
 
     void updateLayout(sf::Vector2u windowSize);
     void update(float deltaSeconds);
@@ -59,7 +64,9 @@ public:
 
     AppState getState() const;
     bool hasUnsavedProgress() const;
+    bool isComputerThinking() const;
     const Game& getGame() const;
+    const GameController& getGameController() const;
     const MainMenu& getMainMenu() const;
     const SavedGamesScreen& getSavedGamesScreen() const;
     const GameHistoryScreen& getHistoryScreen() const;
@@ -84,13 +91,14 @@ private:
     void openNotification(const std::string& title,
                           const std::string& message,
                           AppState returnState);
-    void startNewGame(Difficulty difficulty);
+    void startNewGame(Difficulty difficulty, GameMode mode);
     void restartCurrentGame();
     void returnToMainMenu();
     void handleSaveAction();
     bool saveCurrentMatchWithErrorDialog(AppState returnState);
     void syncPostBoardAction();
     void recordCompletedGameIfNeeded();
+    AppState mapMenuViewToState() const;
 
     AppState m_state = AppState::MainMenu;
     AppState m_confirmationReturnState = AppState::MainMenu;
@@ -100,7 +108,7 @@ private:
     std::string m_pendingTargetId;
     std::string m_lastRecordedGameId;
 
-    Game m_game;
+    GameController m_controller;
     storage::SaveGameManager m_saveManager;
     storage::GameHistoryManager m_historyManager;
 

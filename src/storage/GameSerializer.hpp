@@ -12,7 +12,8 @@ namespace chess::storage
 class GameSerializer
 {
 public:
-    static constexpr int CURRENT_FORMAT_VERSION = 1;
+    static constexpr int MIN_SUPPORTED_FORMAT_VERSION = 1;
+    static constexpr int CURRENT_FORMAT_VERSION = 2;
 
     static std::string serializeSavedGame(const SavedGameData& data);
     static bool deserializeSavedGame(const std::string& jsonText,
@@ -29,6 +30,9 @@ public:
 
     static std::string pieceColorToString(PieceColor color);
     static bool pieceColorFromString(const std::string& text, PieceColor& outColor);
+
+    static std::string gameModeToString(GameMode mode);
+    static bool gameModeFromString(const std::string& text, GameMode& outMode);
 
     static std::string difficultyToString(Difficulty difficulty);
     static bool difficultyFromString(const std::string& text, Difficulty& outDifficulty);

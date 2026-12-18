@@ -11,8 +11,9 @@ namespace chess::storage
 struct SavedGameSummary
 {
     std::string gameId;
-    int formatVersion = 1;
+    int formatVersion = 2;
     std::string savedAt;
+    GameMode gameMode = GameMode::Multiplayer;
     Difficulty difficulty = Difficulty::Medium;
     PieceColor currentTurn = PieceColor::White;
     GameStatus status = GameStatus::InProgress;
@@ -24,7 +25,7 @@ struct SavedGameSummary
 
 struct SavedGameData
 {
-    int formatVersion = 1;
+    int formatVersion = 2;
     std::string savedAt;
     GameSnapshot snapshot;
 };

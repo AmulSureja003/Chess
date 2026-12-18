@@ -102,16 +102,18 @@ std::string buildMoveNotation(PieceType pieceType,
 
 } // namespace
 
-Game::Game(Difficulty difficulty)
+Game::Game(Difficulty difficulty, GameMode mode)
     : m_whitePlayer(PieceColor::White)
     , m_blackPlayer(PieceColor::Black)
+    , m_mode(mode)
     , m_difficulty(difficulty)
 {
     reset();
 }
 
-void Game::startNewGame(Difficulty difficulty)
+void Game::startNewGame(Difficulty difficulty, GameMode mode)
 {
+    m_mode = mode;
     m_difficulty = difficulty;
     reset();
 }
@@ -163,6 +165,25 @@ const Player& Game::getActivePlayer() const
 PieceColor Game::getCurrentTurn() const
 {
     return m_currentTurn;
+}
+
+GameMode Game::getGameMode() const
+{
+    return m_mode;
+}
+
+bool Game::isSinglePlayer() const
+{
+    return m_mode == GameMode::SinglePlayer;
+}
+
+bool Game::isComputerTurn() const
+{
+    return m_mode == GameMode::SinglePlayer &&
+           m_currentTurn == PieceColor::Black &&
+           m_state == GameState::Playing &&
+           !hasPendingPromotion() &&
+           !isGameOver();
 }
 
 Difficulty Game::getDifficulty() const
@@ -244,6 +265,7 @@ GameSnapshot Game::exportSnapshot() const
 {
     GameSnapshot snapshot;
     snapshot.gameId = m_gameId;
+    snapshot.gameMode = m_mode;
     snapshot.difficulty = m_difficulty;
     snapshot.currentTurn = m_currentTurn;
     snapshot.status = m_status;
@@ -355,6 +377,7 @@ bool Game::restoreFromSnapshot(const GameSnapshot& snapshot)
     m_whitePlayer.restoreState(snapshot.whiteScore, snapshot.whiteCaptured);
     m_blackPlayer.restoreState(snapshot.blackScore, snapshot.blackCaptured);
     m_gameId = snapshot.gameId;
+    m_mode = snapshot.gameMode;
     m_difficulty = snapshot.difficulty;
     m_currentTurn = snapshot.currentTurn;
     m_status = evaluatedStatus;
@@ -408,7 +431,9 @@ std::vector<Position> Game::getLegalDestinations(const Position& from) const
     return destinations;
 }
 
-bool Game::makeMove(const Position& from, const Position& to)
+bool Game::makeMove(const Position& from,
+                    const Position& to,
+                    std::optional<PieceType> promotionChoice)
 {
     if (m_state != GameState::Playing || !m_board.isFriendlyPiece(from, m_currentTurn))
     {
@@ -426,6 +451,12 @@ bool Game::makeMove(const Position& from, const Position& to)
     }
 
     if (!selectedMove.has_value())
+    {
+        return false;
+    }
+
+    if (selectedMove->isPromotion && promotionChoice.has_value() &&
+        (*promotionChoice == PieceType::Pawn || *promotionChoice == PieceType::King))
     {
         return false;
     }
@@ -465,6 +496,10 @@ bool Game::makeMove(const Position& from, const Position& to)
     {
         m_pendingPromotionSquare = to;
         m_state = GameState::PromotionPending;
+        if (promotionChoice.has_value())
+        {
+            return completePromotion(*promotionChoice);
+        }
         return true;
     }
 

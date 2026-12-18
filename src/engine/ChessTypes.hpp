@@ -22,6 +22,12 @@ enum class PieceColor
     Black
 };
 
+enum class GameMode
+{
+    SinglePlayer,
+    Multiplayer
+};
+
 enum class Difficulty
 {
     Easy,

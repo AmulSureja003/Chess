@@ -360,6 +360,56 @@ void testGameHistoryRecordingDuplicatesAndDeletion()
     CHECK(historyMgr.clearAllHistory(err));
     CHECK(historyMgr.listHistory(allRecords, warnings));
     CHECK(allRecords.empty());
+
+    // Record completed Single Player match & verify gameMode persistence
+    chess::Game spGame(chess::Difficulty::Expert, chess::GameMode::SinglePlayer);
+    CHECK(spGame.makeMove(alg("f2"), alg("f3")));
+    CHECK(spGame.makeMove(alg("e7"), alg("e5")));
+    CHECK(spGame.makeMove(alg("g2"), alg("g4")));
+    CHECK(spGame.makeMove(alg("d8"), alg("h4")));
+    CHECK(historyMgr.recordCompletedGame(spGame, err));
+    chess::storage::GameHistoryRecord spRec;
+    CHECK(historyMgr.getRecord(spGame.getGameId(), spRec, err));
+    CHECK(spRec.gameMode == chess::GameMode::SinglePlayer);
+    CHECK(spRec.difficulty == chess::Difficulty::Expert);
+    CHECK(spRec.outcome == chess::storage::MatchOutcome::BlackWins);
+
+    // Backwards compatibility: deserialize a formatVersion 1 multiplayer save lacking gameMode
+    const std::string legacyV1Json = R"({
+      "formatVersion": 1,
+      "savedAt": "2026-12-18 12:00:00",
+      "gameId": "legacy-v1-game",
+      "difficulty": "Medium",
+      "currentTurn": "Black",
+      "status": "InProgress",
+      "state": "Playing",
+      "drawReason": "None",
+      "halfMoveClock": 0,
+      "fullMoveNumber": 1,
+      "castlingRights": {
+        "whiteKingside": true,
+        "whiteQueenside": true,
+        "blackKingside": true,
+        "blackQueenside": true
+      },
+      "enPassantTarget": null,
+      "players": {
+        "white": { "score": 0, "captured": [] },
+        "black": { "score": 0, "captured": [] }
+      },
+      "pieces": [
+        { "row": 7, "col": 4, "type": "King", "color": "White", "hasMoved": false },
+        { "row": 6, "col": 4, "type": "Pawn", "color": "White", "hasMoved": false },
+        { "row": 1, "col": 4, "type": "Pawn", "color": "Black", "hasMoved": false },
+        { "row": 0, "col": 4, "type": "King", "color": "Black", "hasMoved": false }
+      ],
+      "positionCounts": {},
+      "moveHistory": []
+    })";
+    chess::storage::SavedGameData legacyParsed;
+    CHECK(chess::storage::GameSerializer::deserializeSavedGame(legacyV1Json, legacyParsed, err));
+    CHECK(legacyParsed.formatVersion == 1);
+    CHECK(legacyParsed.snapshot.gameMode == chess::GameMode::Multiplayer);
 }
 
 } // namespace

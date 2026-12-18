@@ -18,9 +18,10 @@ enum class MatchOutcome
 
 struct GameHistoryRecord
 {
-    int formatVersion = 1;
+    int formatVersion = 2;
     std::string gameId;
     std::string completedAt;
+    GameMode gameMode = GameMode::Multiplayer;
     Difficulty difficulty = Difficulty::Medium;
     MatchOutcome outcome = MatchOutcome::Draw;
     GameStatus finalStatus = GameStatus::Draw;

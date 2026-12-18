@@ -13,9 +13,12 @@
 namespace chess::gui
 {
 
+std::string gameModeDisplayName(GameMode mode);
 std::string difficultyDisplayName(Difficulty difficulty);
 std::string drawReasonDisplayName(DrawReason reason);
-std::string outcomeDisplayName(storage::MatchOutcome outcome, GameStatus finalStatus);
+std::string outcomeDisplayName(storage::MatchOutcome outcome,
+                               GameStatus finalStatus,
+                               GameMode mode = GameMode::Multiplayer);
 
 sf::FloatRect computeScreenCardBounds(sf::Vector2u windowSize);
 void drawScreenCardFrame(sf::RenderTarget& target,

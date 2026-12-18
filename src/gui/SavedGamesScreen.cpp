@@ -230,25 +230,39 @@ void SavedGamesScreen::render(sf::RenderTarget& target, const sf::Font* font) co
 
                 std::string topLine =
                     "Saved: " + save.savedAt +
-                    "   |   Difficulty: " + difficultyDisplayName(save.difficulty);
+                    "  |  " + gameModeDisplayName(save.gameMode) +
+                    "  |  " + difficultyDisplayName(save.difficulty);
                 if (save.status == GameStatus::Check)
                 {
-                    topLine += "   |   CHECK";
+                    topLine += "  |  CHECK";
                 }
 
-                sf::Text line1(*font, topLine, 14);
+                sf::Text line1(*font, topLine, 13);
                 line1.setFillColor(PRIMARY_TEXT);
                 line1.setPosition({x, topY});
                 target.draw(line1);
 
-                const std::string turnText =
-                    (save.currentTurn == PieceColor::White) ? "Player 1 (White)"
-                                                            : "Player 2 (Black)";
+                std::string turnText;
+                if (save.gameMode == GameMode::SinglePlayer)
+                {
+                    turnText = (save.currentTurn == PieceColor::White) ? "Player (White)"
+                                                                       : "Computer (Black)";
+                }
+                else
+                {
+                    turnText = (save.currentTurn == PieceColor::White) ? "Player 1 (White)"
+                                                                       : "Player 2 (Black)";
+                }
+                const std::string scoreLabel =
+                    (save.gameMode == GameMode::SinglePlayer)
+                        ? ("Scores: You " + std::to_string(save.whiteScore) +
+                           " - CPU " + std::to_string(save.blackScore))
+                        : ("Scores: P1 " + std::to_string(save.whiteScore) +
+                           " - P2 " + std::to_string(save.blackScore));
                 const std::string subLine =
                     "Turn: " + turnText +
-                    "   |   Scores: P1 " + std::to_string(save.whiteScore) +
-                    " - P2 " + std::to_string(save.blackScore) +
-                    "   |   Completed Moves: " + std::to_string(save.completedMoves);
+                    "  |  " + scoreLabel +
+                    "  |  Moves: " + std::to_string(save.completedMoves);
 
                 sf::Text line2(*font, subLine, 13);
                 line2.setFillColor(SECONDARY_TEXT);

@@ -20,6 +20,15 @@ int Player::getPlayerNumber() const
 
 std::string Player::getDisplayName() const
 {
+    return getDisplayName(GameMode::Multiplayer);
+}
+
+std::string Player::getDisplayName(GameMode mode) const
+{
+    if (mode == GameMode::SinglePlayer)
+    {
+        return (m_color == PieceColor::White) ? "Player" : "Computer";
+    }
     return (m_color == PieceColor::White) ? "Player 1" : "Player 2";
 }
 

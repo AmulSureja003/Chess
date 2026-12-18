@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ChessTypes.hpp"
 #include "gui/Button.hpp"
 
 #include <SFML/Graphics/Font.hpp>
@@ -13,6 +14,7 @@ namespace chess::gui
 enum class MenuView
 {
     Root,
+    ModeSelect,
     DifficultySelect
 };
 
@@ -27,7 +29,7 @@ enum class MenuAction
     Exit
 };
 
-// Neutral-grayscale Main Menu (Play Game, Load Game, Game History, Exit + Difficulty Select)
+// Neutral-grayscale Main Menu (Play Game -> Single/Multiplayer -> Easy/Medium/Expert)
 class MainMenu
 {
 public:
@@ -35,6 +37,7 @@ public:
 
     void resetToRoot();
     MenuView getCurrentView() const;
+    GameMode getSelectedMode() const;
 
     void updateLayout(sf::Vector2u windowSize);
 
@@ -49,12 +52,21 @@ public:
     const Button& getLoadGameButton() const;
     const Button& getHistoryButton() const;
     const Button& getExitButton() const;
+
+    const Button& getSinglePlayerButton() const;
+    const Button& getMultiplayerButton() const;
+    const Button& getModeBackButton() const;
+
     const Button& getEasyButton() const;
     const Button& getMediumButton() const;
     const Button& getExpertButton() const;
+    const Button& getDifficultyBackButton() const;
 
 private:
+    void resetAllButtons();
+
     MenuView m_view = MenuView::Root;
+    GameMode m_selectedMode = GameMode::Multiplayer;
     sf::FloatRect m_cardBounds{{0.f, 0.f}, {0.f, 0.f}};
 
     Button m_playButton;
@@ -62,9 +74,14 @@ private:
     Button m_historyButton;
     Button m_exitButton;
 
+    Button m_singlePlayerButton;
+    Button m_multiplayerButton;
+    Button m_modeBackButton;
+
     Button m_easyButton;
     Button m_mediumButton;
     Button m_expertButton;
+    Button m_difficultyBackButton;
 };
 
 } // namespace chess::gui

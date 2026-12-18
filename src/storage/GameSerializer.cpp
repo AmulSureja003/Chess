@@ -233,6 +233,9 @@ std::string GameSerializer::serializeSavedGame(const SavedGameData& data)
         {"formatVersion", data.formatVersion},
         {"savedAt", data.savedAt},
         {"gameId", s.gameId},
+        {"gameMode", gameModeToString(s.gameMode)},
+        {"humanSide", "White"},
+        {"computerSide", (s.gameMode == GameMode::SinglePlayer) ? json("Black") : json(nullptr)},
         {"difficulty", difficultyToString(s.difficulty)},
         {"currentTurn", pieceColorToString(s.currentTurn)},
         {"status", gameStatusToString(s.status)},
@@ -285,7 +288,7 @@ bool GameSerializer::deserializeSavedGame(const std::string& jsonText,
     }
 
     const int version = root["formatVersion"].get<int>();
-    if (version != CURRENT_FORMAT_VERSION)
+    if (version < MIN_SUPPORTED_FORMAT_VERSION || version > CURRENT_FORMAT_VERSION)
     {
         outError = "Incompatible save formatVersion: " + std::to_string(version);
         return false;
@@ -307,6 +310,37 @@ bool GameSerializer::deserializeSavedGame(const std::string& jsonText,
 
     SavedGameData parsed;
     parsed.formatVersion = version;
+
+    // Version 1 saves predate gameMode and represent Local Multiplayer matches
+    if (root.contains("gameMode"))
+    {
+        if (!root["gameMode"].is_string() ||
+            !gameModeFromString(root["gameMode"].get<std::string>(), parsed.snapshot.gameMode))
+        {
+            outError = "Invalid gameMode in saved game file.";
+            return false;
+        }
+    }
+    else if (version >= 2)
+    {
+        outError = "Missing gameMode in formatVersion 2 save file.";
+        return false;
+    }
+    else
+    {
+        parsed.snapshot.gameMode = GameMode::Multiplayer;
+    }
+
+    if (root.contains("computerSide") && !root["computerSide"].is_null())
+    {
+        if (!root["computerSide"].is_string() ||
+            (parsed.snapshot.gameMode == GameMode::SinglePlayer &&
+             root["computerSide"].get<std::string>() != "Black"))
+        {
+            outError = "Invalid computerSide in saved game file.";
+            return false;
+        }
+    }
 
     if (!root["savedAt"].is_string() || !root["gameId"].is_string())
     {
@@ -521,6 +555,7 @@ std::string GameSerializer::serializeHistoryRecord(const GameHistoryRecord& reco
         {"formatVersion", record.formatVersion},
         {"gameId", record.gameId},
         {"completedAt", record.completedAt},
+        {"gameMode", gameModeToString(record.gameMode)},
         {"difficulty", difficultyToString(record.difficulty)},
         {"outcome", matchOutcomeToString(record.outcome)},
         {"finalStatus", gameStatusToString(record.finalStatus)},
@@ -553,7 +588,7 @@ bool GameSerializer::deserializeHistoryRecord(const std::string& jsonText,
     }
 
     const int version = root["formatVersion"].get<int>();
-    if (version != CURRENT_FORMAT_VERSION)
+    if (version < MIN_SUPPORTED_FORMAT_VERSION || version > CURRENT_FORMAT_VERSION)
     {
         outError = "Incompatible history formatVersion: " + std::to_string(version);
         return false;
@@ -575,6 +610,25 @@ bool GameSerializer::deserializeHistoryRecord(const std::string& jsonText,
 
     GameHistoryRecord parsed;
     parsed.formatVersion = version;
+
+    if (root.contains("gameMode"))
+    {
+        if (!root["gameMode"].is_string() ||
+            !gameModeFromString(root["gameMode"].get<std::string>(), parsed.gameMode))
+        {
+            outError = "Invalid gameMode in history record.";
+            return false;
+        }
+    }
+    else if (version >= 2)
+    {
+        outError = "Missing gameMode in formatVersion 2 history record.";
+        return false;
+    }
+    else
+    {
+        parsed.gameMode = GameMode::Multiplayer;
+    }
 
     if (!root["gameId"].is_string() || !root["completedAt"].is_string())
     {
@@ -671,6 +725,18 @@ bool GameSerializer::pieceColorFromString(const std::string& text, PieceColor& o
 {
     if (text == "White") { outColor = PieceColor::White; return true; }
     if (text == "Black") { outColor = PieceColor::Black; return true; }
+    return false;
+}
+
+std::string GameSerializer::gameModeToString(GameMode mode)
+{
+    return (mode == GameMode::SinglePlayer) ? "SinglePlayer" : "Multiplayer";
+}
+
+bool GameSerializer::gameModeFromString(const std::string& text, GameMode& outMode)
+{
+    if (text == "SinglePlayer") { outMode = GameMode::SinglePlayer; return true; }
+    if (text == "Multiplayer") { outMode = GameMode::Multiplayer; return true; }
     return false;
 }
 

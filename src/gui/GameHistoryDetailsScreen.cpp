@@ -180,26 +180,32 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
                        : drawReasonDisplayName(m_record.drawReason));
 
         sf::Text row1(*font,
-                      "Completed: " + m_record.completedAt +
-                          "   |   Difficulty: " + difficultyDisplayName(m_record.difficulty),
-                      14);
+                      "Mode: " + gameModeDisplayName(m_record.gameMode) +
+                          "   |   Difficulty: " + difficultyDisplayName(m_record.difficulty) +
+                          "   |   " + m_record.completedAt,
+                      13);
         row1.setFillColor(PRIMARY_TEXT);
         row1.setPosition({sx, sy});
         target.draw(row1);
 
         sf::Text row2(*font,
-                      "Result: " + outcomeDisplayName(m_record.outcome, m_record.finalStatus) +
+                      "Result: " + outcomeDisplayName(m_record.outcome,
+                                                        m_record.finalStatus,
+                                                        m_record.gameMode) +
                           "   |   Reason: " + reason +
                           "   |   Total Moves: " + std::to_string(m_record.totalMoves),
-                      14);
+                      13);
         row2.setFillColor(SECONDARY_TEXT);
         row2.setPosition({sx, sy + 32.f});
         target.draw(row2);
 
-        sf::Text row3(*font,
-                      "Scores:  Player 1 (White): " + std::to_string(m_record.whiteScore) +
-                          "   |   Player 2 (Black): " + std::to_string(m_record.blackScore),
-                      14);
+        const std::string scoresStr =
+            (m_record.gameMode == GameMode::SinglePlayer)
+                ? ("Scores:  Player (White): " + std::to_string(m_record.whiteScore) +
+                   "   |   Computer (Black): " + std::to_string(m_record.blackScore))
+                : ("Scores:  Player 1 (White): " + std::to_string(m_record.whiteScore) +
+                   "   |   Player 2 (Black): " + std::to_string(m_record.blackScore));
+        sf::Text row3(*font, scoresStr, 13);
         row3.setFillColor(PRIMARY_TEXT);
         row3.setPosition({sx, sy + 64.f});
         target.draw(row3);

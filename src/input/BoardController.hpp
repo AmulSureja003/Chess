@@ -2,10 +2,12 @@
 
 #include "engine/Position.hpp"
 #include "game/Game.hpp"
+#include "game/GameController.hpp"
 #include "gui/Renderer.hpp"
 
 #include <SFML/System/Vector2.hpp>
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -21,8 +23,14 @@ public:
     bool isBoardBlocked(const Game& game) const;
 
     void handleLeftPress(sf::Vector2f viewPos, Game& game, const gui::Renderer& renderer);
+    void handleLeftPress(sf::Vector2f viewPos,
+                         GameController& controller,
+                         const gui::Renderer& renderer);
     void handleMouseMove(sf::Vector2f viewPos, const Game& game);
     void handleLeftRelease(sf::Vector2f viewPos, Game& game, const gui::Renderer& renderer);
+    void handleLeftRelease(sf::Vector2f viewPos,
+                           GameController& controller,
+                           const gui::Renderer& renderer);
     void handleRightClick();
     void handleEscape();
 
@@ -33,6 +41,16 @@ public:
     const std::vector<Position>& getSelectedLegalDestinations() const;
 
 private:
+    using MoveExecutor = std::function<bool(const Position&, const Position&)>;
+
+    void processLeftPress(sf::Vector2f viewPos,
+                          const Game& game,
+                          const gui::Renderer& renderer,
+                          const MoveExecutor& executeMove);
+    void processLeftRelease(sf::Vector2f viewPos,
+                            const Game& game,
+                            const gui::Renderer& renderer,
+                            const MoveExecutor& executeMove);
     bool isLegalDestination(const Position& target) const;
 
     static constexpr float DRAG_THRESHOLD_PIXELS = 6.0f;

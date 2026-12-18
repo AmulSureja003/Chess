@@ -340,7 +340,14 @@ bool ModalDialog::openGameOver(const Game& game)
     if (game.getStatus() == GameStatus::Checkmate)
     {
         const auto winner = game.getWinner();
-        m_title = (winner == PieceColor::White) ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
+        if (game.isSinglePlayer())
+        {
+            m_title = (winner == PieceColor::White) ? "PLAYER WINS!" : "COMPUTER WINS!";
+        }
+        else
+        {
+            m_title = (winner == PieceColor::White) ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
+        }
         m_message = "Reason: Checkmate";
     }
     else
@@ -349,10 +356,20 @@ bool ModalDialog::openGameOver(const Game& game)
         m_message = formatDrawReason(game.getDrawReason());
     }
 
-    m_scoresLine = "Final Scores  |  Player 1: " +
-                   std::to_string(game.getPlayer1().getScore()) +
-                   "    Player 2: " +
-                   std::to_string(game.getPlayer2().getScore());
+    if (game.isSinglePlayer())
+    {
+        m_scoresLine = "Final Scores  |  Player: " +
+                       std::to_string(game.getPlayer1().getScore()) +
+                       "    Computer: " +
+                       std::to_string(game.getPlayer2().getScore());
+    }
+    else
+    {
+        m_scoresLine = "Final Scores  |  Player 1: " +
+                       std::to_string(game.getPlayer1().getScore()) +
+                       "    Player 2: " +
+                       std::to_string(game.getPlayer2().getScore());
+    }
 
     m_primaryButton.setLabel("Restart Game");
     m_secondaryButton.setLabel("Main Menu");

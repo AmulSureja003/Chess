@@ -24,6 +24,11 @@ const sf::Color ROW_SELECTED_BORDER(226, 226, 226);
 
 } // namespace
 
+std::string gameModeDisplayName(GameMode mode)
+{
+    return (mode == GameMode::SinglePlayer) ? "Player vs Computer" : "Player 1 vs Player 2";
+}
+
 std::string difficultyDisplayName(Difficulty difficulty)
 {
     switch (difficulty)
@@ -60,11 +65,19 @@ std::string drawReasonDisplayName(DrawReason reason)
     return "Draw";
 }
 
-std::string outcomeDisplayName(storage::MatchOutcome outcome, GameStatus finalStatus)
+std::string outcomeDisplayName(storage::MatchOutcome outcome,
+                               GameStatus finalStatus,
+                               GameMode mode)
 {
     if (finalStatus == GameStatus::Checkmate)
     {
-        return (outcome == storage::MatchOutcome::WhiteWins) ? "Player 1 Wins" : "Player 2 Wins";
+        if (mode == GameMode::SinglePlayer)
+        {
+            return (outcome == storage::MatchOutcome::WhiteWins) ? "Player Wins"
+                                                                 : "Computer Wins";
+        }
+        return (outcome == storage::MatchOutcome::WhiteWins) ? "Player 1 Wins"
+                                                             : "Player 2 Wins";
     }
     return "Draw";
 }

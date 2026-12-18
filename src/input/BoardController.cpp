@@ -23,12 +23,44 @@ bool BoardController::isModalDialogOpen() const
 
 bool BoardController::isBoardBlocked(const Game& game) const
 {
-    return m_modalDialogOpen || game.hasPendingPromotion() || game.isGameOver();
+    return m_modalDialogOpen ||
+           game.hasPendingPromotion() ||
+           game.isGameOver() ||
+           game.isComputerTurn();
 }
 
 void BoardController::handleLeftPress(sf::Vector2f viewPos,
                                       Game& game,
                                       const gui::Renderer& renderer)
+{
+    processLeftPress(viewPos, game, renderer,
+                     [&game](const Position& from, const Position& to)
+                     {
+                         return game.makeMove(from, to);
+                     });
+}
+
+void BoardController::handleLeftPress(sf::Vector2f viewPos,
+                                      GameController& controller,
+                                      const gui::Renderer& renderer)
+{
+    if (controller.isComputerThinking())
+    {
+        clearSelection();
+        return;
+    }
+
+    processLeftPress(viewPos, controller.getGame(), renderer,
+                     [&controller](const Position& from, const Position& to)
+                     {
+                         return controller.tryHumanMove(from, to);
+                     });
+}
+
+void BoardController::processLeftPress(sf::Vector2f viewPos,
+                                       const Game& game,
+                                       const gui::Renderer& renderer,
+                                       const MoveExecutor& executeMove)
 {
     if (isBoardBlocked(game))
     {
@@ -92,7 +124,7 @@ void BoardController::handleLeftPress(sf::Vector2f viewPos,
     // Clicking a legal destination executes click-to-move once and clears drag/selection
     if (m_visualState.selectedSquare.has_value() && isLegalDestination(*clicked))
     {
-        game.makeMove(*m_visualState.selectedSquare, *clicked);
+        executeMove(*m_visualState.selectedSquare, *clicked);
     }
 
     clearSelection();
@@ -128,6 +160,35 @@ void BoardController::handleLeftRelease(sf::Vector2f viewPos,
                                         Game& game,
                                         const gui::Renderer& renderer)
 {
+    processLeftRelease(viewPos, game, renderer,
+                       [&game](const Position& from, const Position& to)
+                       {
+                           return game.makeMove(from, to);
+                       });
+}
+
+void BoardController::handleLeftRelease(sf::Vector2f viewPos,
+                                        GameController& controller,
+                                        const gui::Renderer& renderer)
+{
+    if (controller.isComputerThinking())
+    {
+        clearSelection();
+        return;
+    }
+
+    processLeftRelease(viewPos, controller.getGame(), renderer,
+                       [&controller](const Position& from, const Position& to)
+                       {
+                           return controller.tryHumanMove(from, to);
+                       });
+}
+
+void BoardController::processLeftRelease(sf::Vector2f viewPos,
+                                         const Game& game,
+                                         const gui::Renderer& renderer,
+                                         const MoveExecutor& executeMove)
+{
     if (isBoardBlocked(game))
     {
         clearSelection();
@@ -142,7 +203,7 @@ void BoardController::handleLeftRelease(sf::Vector2f viewPos,
         bool moved = false;
         if (dropSquare.has_value() && *dropSquare != origin && isLegalDestination(*dropSquare))
         {
-            moved = game.makeMove(origin, *dropSquare);
+            moved = executeMove(origin, *dropSquare);
         }
 
         if (moved)

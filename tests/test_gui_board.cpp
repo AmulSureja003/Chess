@@ -19,10 +19,12 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -349,17 +351,24 @@ void testButtonAndMainMenu(const chess::resources::ResourceManager& resources)
         return m.handleLeftRelease(center);
     };
 
-    // Click Play Game -> shows Easy, Medium, Expert immediately
+    // Click Play Game -> ModeSelect (Single Player / Multiplayer / Back) -> DifficultySelect
     CHECK(clickBtn(menu, menu.getPlayButton()) == chess::gui::MenuAction::None);
-    CHECK(menu.getCurrentView() == chess::gui::MenuView::DifficultySelect);
+    CHECK(menu.getCurrentView() == chess::gui::MenuView::ModeSelect);
 
-    // Escape returns to Root; clicking Exit returns MenuAction::Exit
+    // Escape from ModeSelect returns to Root; clicking Exit returns MenuAction::Exit
     menu.handleEscape();
     CHECK(menu.getCurrentView() == chess::gui::MenuView::Root);
     CHECK(clickBtn(menu, menu.getExitButton()) == chess::gui::MenuAction::Exit);
 
-    // Enter DifficultySelect and test Easy, Medium, Expert actions
+    // Test ModeSelect -> SinglePlayer -> Back -> Multiplayer -> Easy/Medium/Expert
     CHECK(clickBtn(menu, menu.getPlayButton()) == chess::gui::MenuAction::None);
+    CHECK(clickBtn(menu, menu.getSinglePlayerButton()) == chess::gui::MenuAction::None);
+    CHECK(menu.getCurrentView() == chess::gui::MenuView::DifficultySelect);
+    CHECK(menu.getSelectedMode() == chess::GameMode::SinglePlayer);
+    CHECK(clickBtn(menu, menu.getDifficultyBackButton()) == chess::gui::MenuAction::None);
+    CHECK(menu.getCurrentView() == chess::gui::MenuView::ModeSelect);
+    CHECK(clickBtn(menu, menu.getMultiplayerButton()) == chess::gui::MenuAction::None);
+    CHECK(menu.getSelectedMode() == chess::GameMode::Multiplayer);
     CHECK(clickBtn(menu, menu.getEasyButton()) == chess::gui::MenuAction::StartEasy);
     CHECK(clickBtn(menu, menu.getMediumButton()) == chess::gui::MenuAction::StartMedium);
     CHECK(clickBtn(menu, menu.getExpertButton()) == chess::gui::MenuAction::StartExpert);
@@ -617,14 +626,17 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     sendClick(session, session.getMainMenu().getExitButton().getBounds().getCenter());
     CHECK(sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter())); // Confirm Exit
 
-    // 2. MainMenu -> DifficultySelection -> Playing (Expert) & Restart Confirmation
+    // 2. MainMenu -> ModeSelection -> DifficultySelection -> Playing (Expert) & Restart Confirmation
     chess::gui::AppSession session2(chess::storage::FileStorage(tempStore.root));
     session2.updateLayout({1024u, 720u});
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::ModeSelection);
+    sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::DifficultySelection);
     sendClick(session2, session2.getMainMenu().getExpertButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::Playing);
     CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Expert);
+    CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
 
     // Play captures and king/rook moves, then arm a board selection
     auto playSquareClick = [&](const chess::Position& sq)
@@ -673,6 +685,7 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
 
     // 4. Eligible Draw Claim Dialog -> Game Over Dialog
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
+    sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
     sendClick(session2, session2.getMainMenu().getEasyButton().getBounds().getCenter());
     for (int i = 0; i < 2; ++i)
     {
@@ -794,6 +807,8 @@ void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManage
     session.updateLayout({1024u, 720u});
     sendClick(session, session.getMainMenu().getPlayButton().getBounds().getCenter());
     session.update(0.05f);
+    sendClick(session, session.getMainMenu().getMultiplayerButton().getBounds().getCenter());
+    session.update(0.05f);
     sendClick(session, session.getMainMenu().getMediumButton().getBounds().getCenter());
     session.update(0.30f);
 
@@ -875,6 +890,7 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         session.updateLayout({1024u, 720u});
 
         sendClick(session, session.getMainMenu().getPlayButton().getBounds().getCenter());
+        sendClick(session, session.getMainMenu().getMultiplayerButton().getBounds().getCenter());
         sendClick(session, session.getMainMenu().getEasyButton().getBounds().getCenter());
         CHECK(session.getState() == chess::gui::AppState::Playing);
         savedMatchId = session.getGame().getGameId();
@@ -972,6 +988,53 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter());
         CHECK(session.getState() == chess::gui::AppState::GameHistory);
         CHECK(session.getHistoryScreen().getRecords().empty());
+    }
+
+    // 3. Single Player GUI workflow: Play -> AI async turn -> Expert hides hints -> HUD status
+    {
+        chess::ai::AISearchConfig fastAi;
+        fastAi.mediumDepth = 2;
+        fastAi.expertDepth = 4;
+        fastAi.randomSeed = 19u;
+
+        chess::gui::AppSession spSession(chess::storage::FileStorage(tempStore.root), fastAi);
+        spSession.updateLayout({1024u, 720u});
+
+        sendClick(spSession, spSession.getMainMenu().getPlayButton().getBounds().getCenter());
+        CHECK(spSession.getState() == chess::gui::AppState::ModeSelection);
+        sendClick(spSession, spSession.getMainMenu().getSinglePlayerButton().getBounds().getCenter());
+        CHECK(spSession.getState() == chess::gui::AppState::DifficultySelection);
+        sendClick(spSession, spSession.getMainMenu().getExpertButton().getBounds().getCenter());
+        CHECK(spSession.getState() == chess::gui::AppState::Playing);
+        CHECK(spSession.getGame().isSinglePlayer());
+
+        // Expert Single Player hides legal destination highlights on human selection
+        sendClick(spSession, spSession.getRenderer().boardToPixelCenter({6, 4}));
+        CHECK(spSession.getBoardController().getVisualState().selectedSquare == (chess::Position{6, 4}));
+        CHECK(spSession.getBoardController().getVisualState().legalMoveHighlights.empty());
+        CHECK(spSession.getBoardController().getVisualState().legalCaptureHighlights.empty());
+
+        // Play e2 -> e4: computer turn starts asynchronously and blocks human clicks on e7
+        sendClick(spSession, spSession.getRenderer().boardToPixelCenter({4, 4}));
+        CHECK(spSession.getGame().isComputerTurn());
+        CHECK(spSession.isComputerThinking());
+        CHECK(chess::gui::GameplayHud::statusLabel(spSession.getGame(), true) ==
+              "Computer is thinking...");
+
+        sendClick(spSession, spSession.getRenderer().boardToPixelCenter({1, 4}));
+        CHECK(!spSession.getBoardController().getVisualState().selectedSquare.has_value());
+
+        const auto t0 = std::chrono::steady_clock::now();
+        while (spSession.getGame().getCurrentTurn() == chess::PieceColor::Black &&
+               std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5))
+        {
+            spSession.update(0.016f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        CHECK(spSession.getGame().getCurrentTurn() == chess::PieceColor::White);
+        CHECK(spSession.getGame().getMoveHistory().size() == 2);
+        spSession.render(rt, resources);
+        rt.display();
     }
 }
 

@@ -28,6 +28,7 @@ bool GameHistoryManager::recordCompletedGame(const Game& game, std::string& outE
     record.formatVersion = GameSerializer::CURRENT_FORMAT_VERSION;
     record.gameId = game.getGameId();
     record.completedAt = FileStorage::getCurrentTimestamp();
+    record.gameMode = game.getGameMode();
     record.difficulty = game.getDifficulty();
 
     if (const auto winner = game.getWinner())
