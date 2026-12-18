@@ -29,6 +29,8 @@ struct GameHistoryRecord
     DrawReason drawReason = DrawReason::None;
     int whiteScore = 0;
     int blackScore = 0;
+    std::string player1Name = "Player 1";
+    std::string player2Name = "Player 2";
     std::vector<PieceType> whiteCaptured;
     std::vector<PieceType> blackCaptured;
     int totalMoves = 0;

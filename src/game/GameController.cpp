@@ -13,10 +13,13 @@ GameController::~GameController()
     stopThinking();
 }
 
-void GameController::startNewGame(GameMode mode, std::optional<Difficulty> difficulty)
+void GameController::startNewGame(GameMode mode,
+                                  std::optional<Difficulty> difficulty,
+                                  const std::string& player1Name,
+                                  const std::string& player2Name)
 {
     stopThinking();
-    m_game.startNewGame(mode, difficulty);
+    m_game.startNewGame(mode, difficulty, player1Name, player2Name);
     triggerComputerMoveIfNeeded();
 }
 

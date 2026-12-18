@@ -118,6 +118,8 @@ bool SaveGameManager::listSavedGames(std::vector<SavedGameSummary>& outSummaries
         summary.status = data.snapshot.status;
         summary.whiteScore = data.snapshot.whiteScore;
         summary.blackScore = data.snapshot.blackScore;
+        summary.player1Name = data.snapshot.player1Name;
+        summary.player2Name = data.snapshot.player2Name;
         summary.completedMoves = static_cast<int>(data.snapshot.moveHistory.size());
         summary.fullMoveNumber = data.snapshot.fullMoveNumber;
         outSummaries.push_back(std::move(summary));

@@ -57,12 +57,76 @@ void InputHandler::handleEvent(const sf::Event& event)
         return;
     }
 
+    if (const auto* textEntered = event.getIf<sf::Event::TextEntered>())
+    {
+        // Filter control characters; Backspace, Delete, Tab, Enter, and Escape are handled via KeyPressed
+        if (textEntered->unicode >= 32u && textEntered->unicode <= 126u)
+        {
+            InputEvent ev{InputEventType::TextEntered, m_mousePosition};
+            ev.textChar = static_cast<char>(textEntered->unicode);
+            m_events.push_back(ev);
+        }
+        return;
+    }
+
     if (const auto* keyPressed = event.getIf<sf::Event::KeyPressed>())
     {
-        if (keyPressed->scancode == sf::Keyboard::Scancode::Escape ||
-            keyPressed->code == sf::Keyboard::Key::Escape)
+        InputEvent ev{InputEventType::EscapePressed, m_mousePosition};
+        ev.shift = keyPressed->shift;
+
+        switch (keyPressed->code)
         {
-            m_events.push_back(InputEvent{InputEventType::EscapePressed, m_mousePosition});
+        case sf::Keyboard::Key::Escape:
+            ev.type = InputEventType::EscapePressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Backspace:
+            ev.type = InputEventType::BackspacePressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Delete:
+            ev.type = InputEventType::DeletePressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Tab:
+            ev.type = InputEventType::TabPressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Enter:
+            ev.type = InputEventType::EnterPressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Left:
+            ev.type = InputEventType::LeftArrowPressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Right:
+            ev.type = InputEventType::RightArrowPressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Up:
+            ev.type = InputEventType::UpArrowPressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Down:
+            ev.type = InputEventType::DownArrowPressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::Home:
+            ev.type = InputEventType::HomePressed;
+            m_events.push_back(ev);
+            break;
+        case sf::Keyboard::Key::End:
+            ev.type = InputEventType::EndPressed;
+            m_events.push_back(ev);
+            break;
+        default:
+            if (keyPressed->scancode == sf::Keyboard::Scancode::Escape)
+            {
+                ev.type = InputEventType::EscapePressed;
+                m_events.push_back(ev);
+            }
+            break;
         }
     }
 }

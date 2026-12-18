@@ -135,6 +135,7 @@ add_executable(ChessGame
     src/gui/GameplayHud.cpp
     src/gui/MainMenu.cpp
     src/gui/ModalDialog.cpp
+    src/gui/PlayerNameDialog.cpp
     src/gui/Renderer.cpp
     src/gui/SavedGamesScreen.cpp
     src/gui/UiHelpers.cpp
@@ -246,6 +247,7 @@ add_executable(gui_board_tests
     src/gui/GameplayHud.cpp
     src/gui/MainMenu.cpp
     src/gui/ModalDialog.cpp
+    src/gui/PlayerNameDialog.cpp
     src/gui/Renderer.cpp
     src/gui/SavedGamesScreen.cpp
     src/gui/UiHelpers.cpp

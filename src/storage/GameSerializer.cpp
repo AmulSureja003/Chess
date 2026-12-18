@@ -253,10 +253,16 @@ std::string GameSerializer::serializeSavedGame(const SavedGameData& data)
                                 : json(nullptr)},
         {"players", {
             {"white", {
+                {"name", (s.gameMode == GameMode::SinglePlayer)
+                             ? std::string("Player")
+                             : Player::normalizeName(s.player1Name)},
                 {"score", s.whiteScore},
                 {"captured", serializeCapturedList(s.whiteCaptured)}
             }},
             {"black", {
+                {"name", (s.gameMode == GameMode::SinglePlayer)
+                             ? std::string("Computer")
+                             : Player::normalizeName(s.player2Name)},
                 {"score", s.blackScore},
                 {"captured", serializeCapturedList(s.blackCaptured)}
             }}
@@ -471,6 +477,37 @@ bool GameSerializer::deserializeSavedGame(const std::string& jsonText,
         outError = "Negative player score in save file.";
         return false;
     }
+
+    // Older saved games without player names fall back to "Player 1" and "Player 2"
+    if (white.contains("name") && !white["name"].is_null())
+    {
+        if (!white["name"].is_string())
+        {
+            outError = "Invalid white player name in save file.";
+            return false;
+        }
+        const std::string normalized = Player::normalizeName(white["name"].get<std::string>());
+        parsed.snapshot.player1Name = normalized.empty() ? "Player 1" : normalized;
+    }
+    else
+    {
+        parsed.snapshot.player1Name = "Player 1";
+    }
+
+    if (black.contains("name") && !black["name"].is_null())
+    {
+        if (!black["name"].is_string())
+        {
+            outError = "Invalid black player name in save file.";
+            return false;
+        }
+        const std::string normalized = Player::normalizeName(black["name"].get<std::string>());
+        parsed.snapshot.player2Name = normalized.empty() ? "Player 2" : normalized;
+    }
+    else
+    {
+        parsed.snapshot.player2Name = "Player 2";
+    }
     if (!deserializeCapturedList(white["captured"], parsed.snapshot.whiteCaptured, outError) ||
         !deserializeCapturedList(black["captured"], parsed.snapshot.blackCaptured, outError))
     {
@@ -590,6 +627,16 @@ std::string GameSerializer::serializeHistoryRecord(const GameHistoryRecord& reco
         {"drawReason", drawReasonToString(record.drawReason)},
         {"whiteScore", record.whiteScore},
         {"blackScore", record.blackScore},
+        {"player1Name", (record.gameMode == GameMode::SinglePlayer)
+                            ? std::string("Player")
+                            : (Player::normalizeName(record.player1Name).empty()
+                                   ? std::string("Player 1")
+                                   : Player::normalizeName(record.player1Name))},
+        {"player2Name", (record.gameMode == GameMode::SinglePlayer)
+                            ? std::string("Computer")
+                            : (Player::normalizeName(record.player2Name).empty()
+                                   ? std::string("Player 2")
+                                   : Player::normalizeName(record.player2Name))},
         {"whiteCaptured", serializeCapturedList(record.whiteCaptured)},
         {"blackCaptured", serializeCapturedList(record.blackCaptured)},
         {"totalMoves", record.totalMoves},
@@ -727,6 +774,39 @@ bool GameSerializer::deserializeHistoryRecord(const std::string& jsonText,
     {
         outError = "Negative numeric value in history record.";
         return false;
+    }
+
+    const std::string defaultP1 = (parsed.gameMode == GameMode::SinglePlayer) ? "Player" : "Player 1";
+    const std::string defaultP2 = (parsed.gameMode == GameMode::SinglePlayer) ? "Computer" : "Player 2";
+
+    if (root.contains("player1Name") && !root["player1Name"].is_null())
+    {
+        if (!root["player1Name"].is_string())
+        {
+            outError = "Invalid player1Name in history record.";
+            return false;
+        }
+        const std::string normalized = Player::normalizeName(root["player1Name"].get<std::string>());
+        parsed.player1Name = normalized.empty() ? defaultP1 : normalized;
+    }
+    else
+    {
+        parsed.player1Name = defaultP1;
+    }
+
+    if (root.contains("player2Name") && !root["player2Name"].is_null())
+    {
+        if (!root["player2Name"].is_string())
+        {
+            outError = "Invalid player2Name in history record.";
+            return false;
+        }
+        const std::string normalized = Player::normalizeName(root["player2Name"].get<std::string>());
+        parsed.player2Name = normalized.empty() ? defaultP2 : normalized;
+    }
+    else
+    {
+        parsed.player2Name = defaultP2;
     }
 
     if (!deserializeCapturedList(root["whiteCaptured"], parsed.whiteCaptured, outError) ||

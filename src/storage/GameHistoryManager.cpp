@@ -45,6 +45,8 @@ bool GameHistoryManager::recordCompletedGame(const Game& game, std::string& outE
     record.drawReason = game.getDrawReason();
     record.whiteScore = game.getPlayer1().getScore();
     record.blackScore = game.getPlayer2().getScore();
+    record.player1Name = game.isSinglePlayer() ? "Player" : game.getPlayer1().getName();
+    record.player2Name = game.isSinglePlayer() ? "Computer" : game.getPlayer2().getName();
     record.whiteCaptured = game.getPlayer1().getCapturedPieces();
     record.blackCaptured = game.getPlayer2().getCapturedPieces();
     record.moveHistory = game.getMoveHistory();

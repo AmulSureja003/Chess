@@ -139,10 +139,23 @@ Game::Game(Difficulty difficulty, GameMode mode)
 {
 }
 
-void Game::startNewGame(GameMode mode, std::optional<Difficulty> difficulty)
+void Game::startNewGame(GameMode mode,
+                        std::optional<Difficulty> difficulty,
+                        const std::string& player1Name,
+                        const std::string& player2Name)
 {
     m_mode = mode;
     m_difficulty = normalizeDifficultyForMode(mode, difficulty);
+    if (mode == GameMode::Multiplayer)
+    {
+        m_whitePlayer.setName(player1Name);
+        m_blackPlayer.setName(player2Name);
+    }
+    else
+    {
+        m_whitePlayer.setName("Player 1");
+        m_blackPlayer.setName("Player 2");
+    }
     reset();
 }
 
@@ -193,6 +206,11 @@ const Player& Game::getPlayer2() const
 const Player& Game::getActivePlayer() const
 {
     return (m_currentTurn == PieceColor::White) ? m_whitePlayer : m_blackPlayer;
+}
+
+std::string Game::getPlayerDisplayName(PieceColor color) const
+{
+    return getPlayer(color).getDisplayName(m_mode);
 }
 
 PieceColor Game::getCurrentTurn() const
@@ -328,6 +346,8 @@ GameSnapshot Game::exportSnapshot() const
     snapshot.enPassantTarget = m_board.getEnPassantTarget();
     snapshot.whiteScore = m_whitePlayer.getScore();
     snapshot.blackScore = m_blackPlayer.getScore();
+    snapshot.player1Name = m_whitePlayer.getName();
+    snapshot.player2Name = m_blackPlayer.getName();
     snapshot.whiteCaptured = m_whitePlayer.getCapturedPieces();
     snapshot.blackCaptured = m_blackPlayer.getCapturedPieces();
     snapshot.positionCounts = m_positionCounts;
@@ -425,6 +445,16 @@ bool Game::restoreFromSnapshot(const GameSnapshot& snapshot)
     }
 
     m_board = std::move(restoredBoard);
+    if (snapshot.gameMode == GameMode::Multiplayer)
+    {
+        m_whitePlayer.setName(snapshot.player1Name);
+        m_blackPlayer.setName(snapshot.player2Name);
+    }
+    else
+    {
+        m_whitePlayer.setName("Player 1");
+        m_blackPlayer.setName("Player 2");
+    }
     m_whitePlayer.restoreState(snapshot.whiteScore, snapshot.whiteCaptured);
     m_blackPlayer.restoreState(snapshot.blackScore, snapshot.blackCaptured);
     m_gameId = snapshot.gameId;

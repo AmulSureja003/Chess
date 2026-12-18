@@ -22,7 +22,10 @@ public:
     GameController(const GameController&) = delete;
     GameController& operator=(const GameController&) = delete;
 
-    void startNewGame(GameMode mode, std::optional<Difficulty> difficulty = std::nullopt);
+    void startNewGame(GameMode mode,
+                      std::optional<Difficulty> difficulty = std::nullopt,
+                      const std::string& player1Name = "Player 1",
+                      const std::string& player2Name = "Player 2");
     void restart();
     bool restoreFromSnapshot(const GameSnapshot& snapshot);
     void stopThinking();

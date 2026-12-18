@@ -20,6 +20,8 @@ struct SavedGameSummary
     GameStatus status = GameStatus::InProgress;
     int whiteScore = 0;
     int blackScore = 0;
+    std::string player1Name = "Player 1";
+    std::string player2Name = "Player 2";
     int completedMoves = 0;
     int fullMoveNumber = 1;
 };

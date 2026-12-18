@@ -39,6 +39,8 @@ struct GameSnapshot
     std::optional<Position> enPassantTarget;
     int whiteScore = 0;
     int blackScore = 0;
+    std::string player1Name = "Player 1";
+    std::string player2Name = "Player 2";
     std::vector<PieceType> whiteCaptured;
     std::vector<PieceType> blackCaptured;
     std::vector<PieceSnapshot> pieces;
@@ -54,7 +56,10 @@ public:
                   std::optional<Difficulty> difficulty = std::nullopt);
     explicit Game(Difficulty difficulty, GameMode mode = GameMode::SinglePlayer);
 
-    void startNewGame(GameMode mode, std::optional<Difficulty> difficulty = std::nullopt);
+    void startNewGame(GameMode mode,
+                      std::optional<Difficulty> difficulty = std::nullopt,
+                      const std::string& player1Name = "Player 1",
+                      const std::string& player2Name = "Player 2");
     void startNewGame(Difficulty difficulty, GameMode mode = GameMode::SinglePlayer);
     void reset();
 
@@ -63,6 +68,7 @@ public:
     const Player& getPlayer1() const;
     const Player& getPlayer2() const;
     const Player& getActivePlayer() const;
+    std::string getPlayerDisplayName(PieceColor color) const;
     PieceColor getCurrentTurn() const;
     GameMode getGameMode() const;
     bool isSinglePlayer() const;

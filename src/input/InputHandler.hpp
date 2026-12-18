@@ -15,13 +15,26 @@ enum class InputEventType
     LeftReleased,
     RightPressed,
     MouseMoved,
-    EscapePressed
+    EscapePressed,
+    TextEntered,
+    BackspacePressed,
+    DeletePressed,
+    TabPressed,
+    EnterPressed,
+    LeftArrowPressed,
+    RightArrowPressed,
+    UpArrowPressed,
+    DownArrowPressed,
+    HomePressed,
+    EndPressed
 };
 
 struct InputEvent
 {
     InputEventType type;
     sf::Vector2i position{0, 0};
+    char textChar = '\0';
+    bool shift = false;
 };
 
 // Translates raw SFML events into ordered per-frame window, mouse, and key events
