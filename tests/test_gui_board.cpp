@@ -923,7 +923,7 @@ void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManage
     session.update(0.05f);
     sendClick(session, session.getMainMenu().getMultiplayerButton().getBounds().getCenter());
     session.update(0.05f);
-    sendClick(session, session.getMainMenu().getMediumButton().getBounds().getCenter());
+    enterMultiplayerNames(session, "Eve", "Frank");
     session.update(0.30f);
 
     auto playSq = [&](const chess::Position& sq)
@@ -934,9 +934,10 @@ void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManage
     playSq({1, 4}); playSq({3, 4}); // 1... e5
     playSq({7, 3}); playSq({3, 7}); // 2. Qh5
     playSq({1, 6}); playSq({2, 6}); // 2... g6
-    playSq({3, 7}); playSq({3, 4}); // 3. Qxe5+ (Black King at e8={0,4} is in Check)
+    playSq({3, 7}); playSq({3, 4}); // 3. Qxe5+ (Frank at e8={0,4} is in Check)
 
     CHECK(session.getGame().getStatus() == chess::GameStatus::Check);
+    CHECK(chess::gui::GameplayHud::statusLabel(session.getGame()) == "Check - Frank!");
     CHECK(session.getBoardController().getVisualState().checkedKingSquare == (chess::Position{0, 4}));
 
     sf::RenderTexture checkRt({1024u, 720u});
