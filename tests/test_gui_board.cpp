@@ -364,14 +364,12 @@ void testButtonAndMainMenu(const chess::resources::ResourceManager& resources)
     CHECK(clickBtn(menu, menu.getPlayButton()) == chess::gui::MenuAction::None);
     CHECK(clickBtn(menu, menu.getSinglePlayerButton()) == chess::gui::MenuAction::None);
     CHECK(menu.getCurrentView() == chess::gui::MenuView::DifficultySelect);
-    CHECK(menu.getSelectedMode() == chess::GameMode::SinglePlayer);
     CHECK(clickBtn(menu, menu.getEasyButton()) == chess::gui::MenuAction::StartEasy);
     CHECK(clickBtn(menu, menu.getMediumButton()) == chess::gui::MenuAction::StartMedium);
     CHECK(clickBtn(menu, menu.getExpertButton()) == chess::gui::MenuAction::StartExpert);
     CHECK(clickBtn(menu, menu.getDifficultyBackButton()) == chess::gui::MenuAction::None);
     CHECK(menu.getCurrentView() == chess::gui::MenuView::ModeSelect);
     CHECK(clickBtn(menu, menu.getMultiplayerButton()) == chess::gui::MenuAction::StartMultiplayer);
-    CHECK(menu.getSelectedMode() == chess::GameMode::Multiplayer);
 
     // Offscreen render check for both Root and DifficultySelect
     sf::RenderTexture rt({1024u, 720u});
@@ -392,18 +390,20 @@ void testDifficultyHighlightModes(const chess::resources::ResourceManager& resou
     const sf::Color lightSq(216, 216, 216);
     const sf::Color darkSq(112, 112, 112);
 
-    auto setupCaptureScenario = [](chess::Difficulty diff)
+    auto setupCaptureScenario = [](chess::GameMode mode, std::optional<chess::Difficulty> diff)
     {
-        chess::Game g(diff);
+        chess::Game g(mode, diff);
         CHECK(g.makeMove({6, 4}, {4, 4})); // 1. e4
         CHECK(g.makeMove({1, 3}, {3, 3})); // 1... d5
         return g; // White e4 pawn can move to e5 (4->3) OR capture d5 (3,3)
     };
 
-    // EASY & MEDIUM: selected piece + legal destinations + legal captures highlighted
-    for (const auto diff : {chess::Difficulty::Easy, chess::Difficulty::Medium})
+    // MULTIPLAYER and SINGLE PLAYER (Easy & Medium): selected piece + legal destinations + legal captures highlighted
+    for (const auto& cfg : {std::pair{chess::GameMode::Multiplayer, std::optional<chess::Difficulty>{}},
+                            std::pair{chess::GameMode::SinglePlayer, std::optional<chess::Difficulty>{chess::Difficulty::Easy}},
+                            std::pair{chess::GameMode::SinglePlayer, std::optional<chess::Difficulty>{chess::Difficulty::Medium}}})
     {
-        chess::Game game = setupCaptureScenario(diff);
+        chess::Game game = setupCaptureScenario(cfg.first, cfg.second);
         chess::input::BoardController controller;
 
         clickSquare(controller, game, renderer, {4, 4}); // Select e4 pawn
@@ -431,9 +431,9 @@ void testDifficultyHighlightModes(const chess::resources::ResourceManager& resou
         CHECK(ringPixel != lightSq);
     }
 
-    // EXPERT: selected piece highlighted, NO legal move dots or capture rings, same rules enforced
+    // SINGLE PLAYER EXPERT: selected piece highlighted, NO legal move dots or capture rings, same rules enforced
     {
-        chess::Game game = setupCaptureScenario(chess::Difficulty::Expert);
+        chess::Game game = setupCaptureScenario(chess::GameMode::SinglePlayer, chess::Difficulty::Expert);
         chess::input::BoardController controller;
 
         clickSquare(controller, game, renderer, {4, 4}); // Select e4 pawn
@@ -505,10 +505,11 @@ void testGameplayHudAndLayout(const chess::resources::ResourceManager& resources
     renderer.updateLayout({1024u, 720u});
     hud.updateLayout(renderer.getSidebarArea());
 
-    chess::Game game(chess::Difficulty::Easy);
+    chess::Game game(chess::Difficulty::Easy, chess::GameMode::SinglePlayer);
     hud.syncWithGame(game);
     CHECK(!hud.isClaimDrawVisible());
-    CHECK(chess::gui::GameplayHud::difficultyLabel(game.getDifficulty()) == "Easy");
+    CHECK(game.getDifficulty().has_value());
+    CHECK(chess::gui::GameplayHud::difficultyLabel(*game.getDifficulty()) == "Easy");
     CHECK(chess::gui::GameplayHud::statusLabel(game) == "Status: In Progress");
 
     sf::RenderTexture rt({1024u, 720u});
@@ -633,7 +634,8 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     CHECK(session2.getState() == chess::gui::AppState::ModeSelection);
     sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::Playing);
-    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Easy);
+    CHECK(!session2.getGame().getDifficulty().has_value());
+    CHECK(session2.getGame().isMoveHighlightingEnabled());
     CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
 
     // Play captures and king/rook moves, then arm a board selection
@@ -663,7 +665,7 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter()); // Confirm Restart
     CHECK(session2.getState() == chess::gui::AppState::Playing);
     CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
-    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Easy);
+    CHECK(!session2.getGame().getDifficulty().has_value());
     CHECK(session2.getGame().getCurrentTurn() == chess::PieceColor::White);
     CHECK(session2.getGame().getPlayer1().getScore() == 0);
     CHECK(session2.getGame().getPlayer2().getScore() == 0);
@@ -685,7 +687,7 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     // 4. Eligible Draw Claim Dialog -> Game Over Dialog
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
     sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
-    sendClick(session2, session2.getMainMenu().getEasyButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::Playing);
     for (int i = 0; i < 2; ++i)
     {
         playSquareClick({7, 6}); playSquareClick({5, 5});
@@ -705,7 +707,7 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     // Game Over Restart resets directly into Playing
     sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::Playing);
-    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Easy);
+    CHECK(!session2.getGame().getDifficulty().has_value());
 
     // 5. Pawn Promotion Dialog (cannot dismiss via Escape, blocks board, promotes piece)
     const std::pair<chess::Position, chess::Position> promoMoves[] = {
@@ -950,7 +952,7 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         CHECK(session.getGame().getGameId() == savedMatchId);
         CHECK(session.getGame().getPlayer1().getScore() == 1);
         CHECK(session.getGame().getCurrentTurn() == chess::PieceColor::White);
-        CHECK(session.getGame().getDifficulty() == chess::Difficulty::Easy);
+        CHECK(!session.getGame().getDifficulty().has_value());
 
         // Finish match from resumed board (3. Qh5#)
         auto playSq = [&](const chess::Position& sq)
