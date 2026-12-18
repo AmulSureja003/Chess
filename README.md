@@ -1,272 +1,488 @@
-# C++17 Desktop Chess Game (SFML 3)
+# C++17 Graphical Desktop Chess Game
 
-A local two-player desktop chess application built from scratch in **C++17** using **SFML 3.0.2**, **nlohmann/json**, and **CMake**. The project cleanly separates a window-independent object-oriented chess engine (`chess_engine`) and persistent JSON storage layer (`chess_storage`) from the neutral grayscale graphical user interface (`ChessGame`).
+A complete graphical desktop chess game built from scratch using **C++17**, **SFML 3.0.2**, **nlohmann/json v3.11.3**, **CMake**, and **Object-Oriented Programming (OOP)**.
 
 ---
 
 ## Table of Contents
 
 - [Project Overview](#project-overview)
-- [Main Features](#main-features)
-- [Gameplay Screenshots](#gameplay-screenshots)
-- [Technology Stack](#technology-stack)
-- [System Requirements](#system-requirements)
-- [Project Architecture](#project-architecture)
-- [OOP Concepts Used](#oop-concepts-used)
-- [Folder Structure](#folder-structure)
+- [Complete Feature List](#complete-feature-list)
+- [Game Screenshots](#game-screenshots)
+- [Game Modes](#game-modes)
+- [Difficulty Levels](#difficulty-levels)
 - [Chess Rules Supported](#chess-rules-supported)
-- [Difficulty Modes](#difficulty-modes)
 - [Game Controls](#game-controls)
-- [Installation Instructions](#installation-instructions)
-- [Dependencies Setup (SFML & nlohmann/json)](#dependencies-setup-sfml--nlohmannjson)
-- [CMake Build Instructions](#cmake-build-instructions)
+- [Computer Opponent Algorithms](#computer-opponent-algorithms)
+- [Save and Load Functionality](#save-and-load-functionality)
+- [Game History Functionality](#game-history-functionality)
+- [Technology Stack](#technology-stack)
+- [OOP Concepts](#oop-concepts)
+- [Data Structures and Algorithms](#data-structures-and-algorithms)
+- [Project Architecture](#project-architecture)
+- [Folder Structure](#folder-structure)
+- [System Requirements](#system-requirements)
+- [Dependency Installation](#dependency-installation)
+- [Build Instructions](#build-instructions)
 - [Execution Instructions](#execution-instructions)
 - [Testing Instructions](#testing-instructions)
+- [Windows Deployment Instructions](#windows-deployment-instructions)
 - [Known Limitations](#known-limitations)
-- [License and Resource Credits](#license-and-resource-credits)
+- [License and Asset Credits](#license-and-asset-credits)
 
 ---
 
 ## Project Overview
 
-This project implements a complete local **Player 1 (White) vs. Player 2 (Black)** desktop chess game with persistent local match saving, match loading, and automatic completed-game history tracking:
+This application is an offline graphical desktop chess game engineered with a strict architectural boundary between pure C++ game logic (`chess_engine`), computer opponent search (`chess_ai`), local JSON persistence (`chess_storage`), and the neutral grayscale SFML 3.x interface (`ChessGame`).
 
-- Strict separation between core chess rules (`chess_engine`), JSON persistence (`chess_storage`), and SFML graphics/input (`ChessGame`).
-- Full legal move validation using board deep-copy simulation to guard against self-check and pins.
-- Local per-user JSON storage (no database server, cloud service, or network connection) using atomic safe file writes and schema validation.
-- Automated unit, perft move-generation, storage persistence, and offscreen GUI test suites via CTest.
+Players can compete in **Single Player (Player vs. Computer)** against a custom C++ AI opponent or in **Local Multiplayer (Player 1 vs. Player 2)** on the same machine, choose from **Easy**, **Medium**, and **Expert** difficulty levels, save unfinished matches to disk, resume them later across application restarts, and inspect completed match records and move histories.
 
 ---
 
-## Main Features
+## Complete Feature List
 
-- **Local Two-Player Gameplay:** Player 1 controls White and moves first; Player 2 controls Black.
-- **Difficulty-Based Visual Aids:** Easy, Medium, and Expert modes (legal destination and capture highlights enabled in Easy and Medium only; hidden in Expert).
-- **Mouse Selection & Drag-and-Drop:** Click-to-select/move, switch selection between friendly pieces, drag-and-drop movement, right-click cancel, and `Escape` cancellation.
-- **Full Special Chess Rules:** Kingside/queenside castling, en passant captures, and interactive pawn promotion (`Queen`, `Rook`, `Bishop`, `Knight`).
-- **Complete Match & Draw Detection:** Check, checkmate, stalemate, threefold/fivefold repetition, fifty-move/seventy-five-move rules, eligible draw claims, and material-based dead positions.
-- **Save & Load Unfinished Matches:**
-  - Dedicated **Save Game** button in the gameplay sidebar.
-  - Supports multiple saved games stored locally as versioned JSON files (`saves/`), saving full board pieces, turn, difficulty, scores, captured lists, castling rights, en passant state, halfmove clock, full move number, repetition counts, move history, and status.
-  - Blocks saving partially completed moves or unresolved pawn promotions.
-  - **Load Game** screen lists saved matches with save timestamp, difficulty, current turn, scores, and completed move count, allowing players to resume or delete saves cleanly while skipping corrupted/incompatible files safely.
-  - Leaving an unfinished match with unsaved progress (via **Main Menu** or window close) prompts with **Save and Exit**, **Exit Without Saving**, or **Cancel**.
-- **Completed Game History:**
-  - Automatically records matches ending in checkmate, stalemate, or valid draw (`history/`), removing any prior unfinished save for that game ID and preventing duplicate history entries.
-  - Abandoned or unfinished matches are never recorded as completed history.
-  - **Game History** & **Match Details** screens show Game ID, completion timestamp, difficulty, scores, winner/draw result, ending reason, total moves, and paginated move history, plus single-record deletion and confirmed **Clear All**.
-- **Live Match HUD & Resizable Window:** Synchronized turn indicator, active player border, material scores (`P=1`, `N=3`, `B=3`, `R=5`, `Q=9`), captured-piece trays, conditional `Claim Draw` button, and aspect-ratio-preserving board scaling (`760x580` minimum, `1024x720` default).
+- **Game Modes:**
+  - **Single Player:** Human (`White`) vs. Custom C++ Computer Opponent (`Black`).
+  - **Local Multiplayer:** Player 1 (`White`) vs. Player 2 (`Black`) on the same computer. *(Online multiplayer is not supported.)*
+- **Difficulty Modes:** **Easy**, **Medium**, and **Expert** for both Single Player AI search behavior and Multiplayer/Single Player human legal-move visual hints.
+- **Custom C++ Computer Opponent:** Offline search (`Easy` 1-ply + randomized tier sampling, `Medium` Minimax, `Expert` Alpha-Beta Pruning + full positional evaluation) running asynchronously on a background `std::thread`.
+- **Standard Graphical Chessboard:** Neutral grayscale `8x8` chessboard rendered in SFML 3 with `A–H` and `1–8` coordinates, custom anti-aliased PNG piece textures, selection outline, legal move/capture indicators, king-in-check highlight, and resizable aspect-preserving layout (`760x580` minimum, `1024x720` default).
+- **Complete Chess Rules:** Standard piece movement, strict legal move validation, pin and self-check rejection, kingside/queenside castling, en passant, interactive pawn promotion (`Queen`, `Rook`, `Bishop`, `Knight`), check, checkmate, stalemate, threefold/fivefold repetition, fifty-move/seventy-five-move rules, and material-based dead positions.
+- **Interactive Controls:** Left-click piece selection, switching friendly selections, click-to-move/capture, drag-and-drop piece movement (with invalid-drop snapback), right-click cancel, and `Escape` cancellation.
+- **HUD & Scoring:** Synchronized side panel showing active turn border, game mode, difficulty, status (`Computer is thinking...` in Single Player), Player 1/Player or Player 2/Computer material scores (`Pawn=1`, `Knight=3`, `Bishop=3`, `Rook=5`, `Queen=9`), captured-piece icon trays, conditional `Claim Draw`, `Save Game`, `Restart Game`, and `Main Menu`.
+- **Persistent Local Storage:** Multiple saved unfinished matches (`saves/`), completed match history (`history/`), versioned JSON serialization (`formatVersion` 2 with `formatVersion` 1 backward compatibility), atomic `.tmp`/`.bak` file writes, and graceful handling of missing/corrupted/incompatible files.
+- **Dialogs & Confirmation Prompts:** Pawn Promotion chooser, `Game Over` summary, delete/clear confirmations, `Save`/`Load` notifications, and **Save and Exit** / **Exit Without Saving** / **Cancel** prompts when leaving an unfinished game with unsaved progress.
 
 ---
 
-## Gameplay Screenshots
+## Game Screenshots
 
-> All screenshots below were captured directly from the compiled Windows Release executable (`Chess.exe`).
+> All screenshots below are live captures from the compiled Windows Release application (`Chess.exe`).
 
-### Main Menu & Difficulty Selection
+### Menu Flow
 
-| Main Menu | Difficulty Selection |
-| :---: | :---: |
-| ![Main Menu](docs/screenshots/main-menu.png) | ![Difficulty Selection](docs/screenshots/difficulty-selection.png) |
-
-### Active Gameplay & Checkmate Dialog
-
-| Active Gameplay (Legal Move Hints, HUD & Save Button) | Checkmate Game Over Modal |
-| :---: | :---: |
-| ![Gameplay with legal move hints and Save Game button](docs/screenshots/gameplay-highlights.png) | ![Game Over Checkmate Dialog](docs/screenshots/game-over-checkmate.png) |
-
-### Load Game, Game History & Match Details
-
-| Saved Games Screen | Game History Screen | Match Details & Move History |
+| Main Menu | Game Mode Selection | Difficulty Selection |
 | :---: | :---: | :---: |
-| ![Saved Games Screen](docs/screenshots/saved-games.png) | ![Game History Screen](docs/screenshots/game-history.png) | ![Game History Details Screen](docs/screenshots/game-history-details.png) |
+| ![Main Menu](docs/screenshots/main-menu.png) | ![Mode Selection](docs/screenshots/mode-selection.png) | ![Difficulty Selection](docs/screenshots/difficulty-selection.png) |
+
+### Active Gameplay & Special Moves
+
+| Single Player Gameplay | Multiplayer Gameplay (Hints & Scores) | Pawn Promotion Dialog |
+| :---: | :---: | :---: |
+| ![Single Player Gameplay](docs/screenshots/single-player-gameplay.png) | ![Multiplayer Gameplay](docs/screenshots/gameplay-highlights.png) | ![Pawn Promotion](docs/screenshots/pawn-promotion.png) |
+
+### Persistent Saves, Match History & Game Over
+
+| Saved Games Screen | Game History Screen | Match Details & Move History | Checkmate Game Over Modal |
+| :---: | :---: | :---: | :---: |
+| ![Saved Games](docs/screenshots/saved-games.png) | ![Game History](docs/screenshots/game-history.png) | ![Game History Details](docs/screenshots/game-history-details.png) | ![Game Over Checkmate](docs/screenshots/game-over-checkmate.png) |
+
+---
+
+## Game Modes
+
+### Single Player (`GameMode::SinglePlayer`)
+- **Human Player** always uses **White** pieces and makes the first move.
+- **Computer Opponent** always uses **Black** pieces.
+- Computer strength scales automatically by selected difficulty (`Easy`, `Medium`, `Expert`).
+- After the human completes a legal move (including finishing a pawn promotion), `GameController` spawns an asynchronous search via `ComputerPlayer`. The HUD displays **`Computer is thinking...`**, human clicks/drags on the board are blocked via `BoardController::isBoardBlocked()`, and control returns cleanly once the computer move is validated and applied.
+
+### Local Multiplayer (`GameMode::Multiplayer`)
+- **Player 1** uses **White** pieces and moves first; **Player 2** uses **Black** pieces.
+- Both players share the same computer and alternate turns after valid moves.
+- **Online multiplayer is not supported.**
+
+---
+
+## Difficulty Levels
+
+All difficulties enforce identical FIDE/standard chess rules (`GameRules::isMoveHighlightingEnabled()` controls human move hints).
+
+### Single Player Difficulty Behavior
+
+| Difficulty | Computer Opponent Algorithm | Search Depth | Human Legal Move / Capture Hints |
+| :--- | :--- | :---: | :---: |
+| **Easy** | 1-ply capture-aware evaluation + immediate checkmate check + randomized candidate tier sampling (`ChessAI::selectEasyMove`) | 1 ply | Enabled (selected outline + destination dots + capture rings) |
+| **Medium** | Iterative Minimax with MVV-LVA move ordering & basic positional evaluation (`ChessAI::selectMediumMove`) | 2–3 plies (up to `1500 ms`) | Enabled (selected outline + destination dots + capture rings) |
+| **Expert** | Iterative deepening Alpha-Beta Pruning (`alphaBeta`) with PV + MVV-LVA move ordering, king safety, mobility, & pawn structure (`ChessAI::selectExpertMove`) | 4–5 plies adaptive (`2500 ms` cap; 5 plies when `<= 14` pieces remain) | Disabled (selected square outline only) |
+
+### Local Multiplayer Difficulty Behavior
+
+| Difficulty | Human Legal Move / Capture Hints | Chess Rules |
+| :--- | :--- | :--- |
+| **Easy** | Selected piece outline + legal destination dots + legal capture rings | Standard |
+| **Medium** | Selected piece outline + legal destination dots + legal capture rings | Standard |
+| **Expert** | Selected piece outline only (legal destination and capture hints hidden) | Standard |
+
+---
+
+## Chess Rules Supported
+
+- **Initial Setup (`Board::setupStandardBoard`):** 32 pieces (16 White, 16 Black), White Queen on `D1` (`{7, 3}`), Black Queen on `D8` (`{0, 3}`), White moves first.
+- **All Six Piece Movements & Attacks:** Pawn (1-step, 2-step from start rank, diagonal capture, en passant; attack squares kept distinct from forward moves), Rook, Bishop, Knight (jumps pieces), Queen, and King (1-step in 8 directions, never adjacent to enemy king).
+- **Legal Move Filtering:** Rejects moves that leave the moving side's king in check, respects pins, handles double check (only king moves can resolve two attackers), and forbids capturing any king.
+- **Castling:** Kingside (`O-O`) and queenside (`O-O-O`), verifying unmoved king/rook, castling rights, empty intermediate squares, non-check start, non-attacked transit square, and non-attacked destination square. Rights revoke permanently if king moves, rook moves, or corner rook is captured.
+- **En Passant:** Legal only on the immediate turn after a two-square enemy pawn advance (`Board::m_enPassantTarget`), verified for king safety against discovered horizontal rank pins.
+- **Pawn Promotion:** Prompts for `Queen`, `Rook`, `Bishop`, or `Knight` upon final-rank arrival (including promotion captures); turn switches only after promotion completes.
+- **Check, Checkmate, Stalemate & Draws:**
+  - **Check & Checkmate:** `MoveValidator::isKingInCheck()` and `!hasAnyLegalMoves()`.
+  - **Stalemate:** King not in check and zero legal moves.
+  - **Threefold / Fivefold Repetition:** In-memory `std::unordered_map<std::string, int>` keyed on board placement, turn, castling rights, and **legally executable** en passant availability (`GameRules::buildPositionKey()`). Threefold enables manual `Claim Draw`; fivefold draws automatically unless checkmate occurs first.
+  - **Fifty-Move / Seventy-Five-Move Rule:** `m_halfMoveClock` increments on quiet moves and resets on pawn moves/captures. `100` halfmoves enables `Claim Draw`; `150` halfmoves ends in automatic draw unless checkmate occurs first.
+  - **Dead Positions (`GameRules::isDeadPosition`):** Detects `K vs K`, `K+N vs K`, and `K+B(s)` where every bishop stands on the same square color.
+
+---
+
+## Game Controls
+
+| Control / UI Element | Mouse / Keyboard Action |
+| :--- | :--- |
+| **Select friendly piece** | Left-click a piece belonging to the active turn (disabled during Computer's turn, pending Promotion, modal dialogs, or Game Over) |
+| **Switch selection** | Left-click a different friendly piece while one is selected |
+| **Move / Capture (Click)** | Left-click a legal destination square or legal capture target |
+| **Move / Capture (Drag-and-Drop)** | Press left mouse button on a friendly piece, drag past `6 px` (`DRAG_THRESHOLD_PIXELS`), and release over a legal target; releasing off-board or on an illegal target snaps back cleanly without double-moving |
+| **Cancel Selection** | Right-click anywhere or press `Escape` |
+| **Pawn Promotion** | Click `Queen`, `Rook`, `Bishop`, or `Knight` inside the modal (`Escape` cannot dismiss mandatory promotion) |
+| **Save Game** | Click **Save Game** in the gameplay sidebar (`Game::canSaveGame()` enables it while playing and blocks unresolved promotions or finished matches) |
+| **Restart Game** | Click **Restart Game** -> Confirm or Cancel |
+| **Main Menu (from match)** | Click **Main Menu** -> If unfinished with unsaved moves, choose **Save and Exit**, **Exit Without Saving**, or **Cancel** |
+| **Exit Application** | Click **Exit** in Main Menu (`ExitConfirmation`), or click window close (`X`) during an unsaved match for **Save and Exit** / **Exit Without Saving** / **Cancel** |
+| **Load Game** | Click **Load Game** in Main Menu -> select a saved row -> **Continue Game**, **Delete Save**, **Prev**/**Next**, or **Main Menu** |
+| **Game History** | Click **Game History** in Main Menu -> select a completed match -> **View Details** (move notation pagination + metadata), **Delete Record**, **Clear All**, or **Main Menu** |
+
+---
+
+## Computer Opponent Algorithms
+
+All AI logic runs offline in native C++17 (`src/ai/`):
+
+1. **Move Generation & Ordering (`ChessAI::generateOrderedLegalMoves` & `scoreMoveOrdering`):**
+   - Calls `MoveValidator::getAllLegalMoves()` and expands promotion moves into `Queen`, `Knight`, `Rook`, and `Bishop` variants.
+   - Scores candidate moves for search ordering (`preferred PV move` -> `promotion` -> `MVV-LVA captures: 10000 + 10*victim - attacker` -> `castling` -> `center squares`) to maximize **Alpha-Beta Pruning** cutoffs.
+2. **Board Evaluation (`BoardEvaluator`):**
+   - Base piece values: `Pawn = 100`, `Knight = 300`, `Bishop = 300`, `Rook = 500`, `Queen = 900`.
+   - Terminal override: Checkmate is scored `-(CHECKMATE_SCORE - plyFromRoot)` for the mated side to move (`100000` base), prioritizing faster mates over any material score.
+   - Positional heuristics (`evaluateBasicPositional`): piece-square tables (`PAWN_PST`, `KNIGHT_PST`, `BISHOP_PST`, `ROOK_PST`, `QUEEN_PST`), center/extended-center control, minor-piece development bonuses, and advanced-pawn push rewards.
+   - Expert evaluation extras: `evaluateKingSafety()` (middle-game castled pawn shield vs. queenless endgame king centralization), `evaluateMobility()` (legal non-pawn/king destinations + check bonus), and `evaluatePawnStructure()` (doubled/isolated penalties, passed pawn bonuses).
+3. **Minimax (`ChessAI::minimax`):**
+   - Used by **Medium** difficulty up to depth `2`–`3` within `1500 ms`.
+   - Recursively maximizes AI evaluation on Black turns and minimizes AI evaluation on White turns down to `depthRemaining == 0`, terminal checkmate/stalemate, or dead position.
+4. **Alpha-Beta Pruning (`ChessAI::alphaBeta`):**
+   - Used by **Expert** difficulty in iterative deepening (depths `1..4`, or `5` when `<= 14` pieces remain, capped at `2500 ms`) with negamax `alpha`/`beta` bounds.
+   - Prunes branches whenever `alpha >= beta` (beta cutoff) without affecting the optimal minimax score, while PV hint ordering reuses the best move from depth $d - 1$ to search depth $d$ much faster.
+5. **Asynchronous Execution & Cancellation (`ComputerPlayer` + `GameController`):**
+   - `ComputerPlayer::startSearch()` deep-copies `Board` on the main thread and runs `ChessAI::findBestMove()` on a worker `std::thread`, leaving the live board and SFML event loop untouched.
+   - Periodic time checks and `std::atomic<bool> m_cancelRequested` allow rapid exit; monotonic `m_generationToken` ensures any completed result from an old game (after restart, load, or returning to menu) is discarded safely.
+
+---
+
+## Save and Load Functionality
+
+- **Trigger:** Players can click **Save Game** at any point during an active match (`GameState::Playing`), except during an unresolved pawn promotion or after game over.
+- **Unfinished Exit Protection:** Clicking **Main Menu** or closing the window (`X`) when `m_hasUnsavedProgress` is true presents **Save and Exit**, **Exit Without Saving**, and **Cancel**.
+- **Saved Fields (`formatVersion = 2`):** `formatVersion`, `savedAt` timestamp, `gameId`, `gameMode` (`SinglePlayer` / `Multiplayer`), `humanSide`, `computerSide`, `difficulty`, `currentTurn`, `status`, `state`, `drawReason`, `halfMoveClock`, `fullMoveNumber`, `castlingRights`, `enPassantTarget`, `players` (`white`/`black` scores and `captured` arrays), full `pieces` array (`row`, `col`, `type`, `color`, `hasMoved`), `positionCounts` repetition map, and `moveHistory`.
+- **Save Format Versioning:** Supports loading both `formatVersion: 2` saves and legacy `formatVersion: 1` saves (defaulting `gameMode` to `Multiplayer`). Incompatible versions, malformed JSON, out-of-bounds squares, or invalid king counts are skipped with non-fatal warnings.
+- **Resuming AI Turns:** If a Single Player game is saved while `isComputerTurn()` is true, loading it via `GameController::restoreFromSnapshot()` automatically restarts the background AI search without serializing threads or temporary search memory.
+- **Deleting Saves:** Individual saved games can be removed from **Load Game** (`DeleteSaveConfirmation`); completing a saved game also deletes its unfinished save file automatically when moved to Game History.
+
+### Local Storage Locations & Atomic Safe Writes
+
+- **Database / Internet Requirement:** None. All persistence is local file-based JSON.
+- **Per-User Root Directory (`FileStorage::resolveDefaultRootDirectory`):**
+  - **Windows:** `%APPDATA%\ChessGame\` (creates `saves/` and `history/` automatically).
+  - **Linux / macOS fallback:** `$XDG_DATA_HOME/ChessGame/` or `~/.local/share/ChessGame/`.
+- **Safe File Writing (`FileStorage::writeFileSafe`):** Writes JSON first to `<target>.tmp`, swaps any existing valid file to `<target>.bak`, renames `.tmp` -> `<target>`, and deletes `.bak` on success (rolling back `.bak` -> `<target>` on failure). Existing valid saves are preserved if a write fails.
+
+---
+
+## Game History Functionality
+
+- **Automatic Recording (`AppSession::recordCompletedGameIfNeeded` + `GameHistoryManager`):** Triggers automatically when a match reaches **Checkmate**, **Stalemate**, or a valid **Draw**. Abandoned or unfinished matches are **never** stored as history.
+- **Duplicate Prevention:** `GameHistoryManager` checks both an in-memory `std::unordered_set<std::string>` (`m_recordedIds`) and disk existence (`getHistoryFilePath(gameId)`) before writing.
+- **History Browser & Match Details:**
+  - **Game History** screen displays `gameId`, game mode (`Player vs Computer` or `Player 1 vs Player 2`), difficulty, completion timestamp, winner/draw result, ending reason, scores, and total completed moves.
+  - **Match Details** screen (`GameHistoryDetailsScreen`) displays full match metadata and paginated algebraic move history (`1. e2-e4   f7-f5`).
+  - Supports deleting individual records (`DeleteHistoryConfirmation`) and clearing all history after confirmation (`ClearHistoryConfirmation`).
 
 ---
 
 ## Technology Stack
 
-- **Language:** C++17 (`cxx_std_17`, extensions disabled)
-- **Graphics & Windowing:** [SFML 3.0.2](https://www.sfml-dev.org/) (`SFML::Graphics`, `SFML::Window`, `SFML::System`, and `SFML::Main` on Windows)
-- **JSON Serialization:** [nlohmann/json v3.11.3](https://github.com/nlohmann/json)
-- **Build System:** CMake (`>= 3.22`) + Ninja Multi-Config
-- **Compiler Tested:** WinLibs MinGW-w64 `g++` 16.2.0 (`x86_64` Windows GUI subsystem, statically linked)
-- **Testing Framework:** Native C++ assertions registered with **CTest** (`chess_tests`, `storage_tests`, `gui_board_tests`)
+| Component | Technology / Version | Purpose |
+| :--- | :--- | :--- |
+| Language | **C++17** (`cxx_std_17`, extensions OFF) | Core engine, AI, storage, and desktop GUI |
+| Graphics / Windowing | **SFML 3.0.2** (`Graphics`, `Window`, `System`, `Main`) | Rendering, window management, events, textures, font loading |
+| JSON Serialization | **nlohmann/json v3.11.3** | Structured JSON persistence & schema validation |
+| Concurrency | C++17 `<thread>`, `<atomic>`, `<mutex>` | Background AI search & safe cancellation |
+| Build System | **CMake** (`>= 3.22`) + **Ninja Multi-Config** | Cross-platform configuration, Debug/Release builds, install packaging |
+| Testing | Native C++ assertions + **CTest** | Engine unit/perft, storage, AI/async, and offscreen GUI tests |
 
 ---
 
-## System Requirements
+## OOP Concepts
 
-- **Operating System:** Windows 10/11 (x64 verified) or a desktop OS supported by SFML 3.x (Linux / macOS compatible C++17 + CMake setup).
-- **To Run Packaged Release (`Chess.exe` on Windows):**
-  - Windows 64-bit with OpenGL support (no external compiler, SFML DLLs, or runtime installers required).
-- **To Build from Source:**
-  - C++17 compiler (MinGW-w64 GCC, Clang, or MSVC)
-  - CMake `3.22` or newer
-  - Git & internet access on first CMake configure to fetch SFML `3.0.2` and `nlohmann/json v3.11.3`
+- **Classes and Objects:** Domain models (`Board`, `Position`, `Move`, `Player`, `Game`, `GameRules`), AI classes (`BoardEvaluator`, `ChessAI`, `ComputerPlayer`, `GameController`), storage classes (`FileStorage`, `GameSerializer`, `SaveGameManager`, `GameHistoryManager`, `SavedGameData`, `GameHistoryRecord`), and GUI/input classes (`Application`, `AppSession`, `MainMenu`, `SavedGamesScreen`, `GameHistoryScreen`, `GameHistoryDetailsScreen`, `GameplayHud`, `ModalDialog`, `Renderer`, `Button`, `BoardController`, `InputHandler`, `ResourceManager`).
+- **Abstraction:** `Piece` (`src/pieces/Piece.hpp`) declares pure virtual methods (`getType()`, `getPointValue()`, `getPseudoLegalDestinations()`, `getAttackSquares()`, `clone()`).
+- **Inheritance & Polymorphism:** `Pawn`, `Knight`, `Bishop`, `Rook`, `Queen`, and `King` derive publicly from `Piece` and override piece-specific movement/attack patterns (`getAttackSquares()` vs. `getPseudoLegalDestinations()` handles pawn captures vs. pushes and prevents infinite castling recursion).
+- **Encapsulation:** Internal board array (`m_grid`), castling flags, player captures/scores, worker thread state (`m_cancelRequested`, `m_resultMutex`), file paths, and UI state transitions are private behind validated public methods.
+- **Composition:** `GameController` composes `Game` and `ComputerPlayer`; `Game` composes `Board`, two `Player` instances, `MoveValidator`, and `GameRules`; `SaveGameManager` and `GameHistoryManager` compose `FileStorage`; `AppSession` composes `GameController`, storage managers, and all GUI components.
+- **Constructors, Virtual Destructors, RAII & Smart Pointers:**
+  - `Piece` has a `virtual ~Piece() = default;` destructor.
+  - `Board` owns pieces using `std::array<std::array<std::unique_ptr<Piece>, 8>, 8>` and implements copy constructor/assignment via polymorphic `Piece::clone()` for zero-leak simulation.
+  - `ComputerPlayer::~ComputerPlayer()` calls `cancelAndJoin()` via RAII so worker threads never outlive the controller.
+
+---
+
+## Data Structures and Algorithms
+
+| Subsystem | Data Structure / Algorithm | Time Complexity | Space Complexity |
+| :--- | :--- | :--- | :--- |
+| Board Representation | Fixed `8x8` `std::array` of `std::unique_ptr<Piece>` (`Board::m_grid`) | $O(1)$ square lookup & piece swap | $O(64) = O(1)$ |
+| Piece Movement & Validation | Ray/offset generation + board deep-copy simulation (`MoveValidator`) | $O(M \cdot 64)$ per square's legal moves ($M \le 27$) | $O(1)$ per copy |
+| Perft Move Generator Verification | Recursive legal move counting over depth $d$ | $O(b^d)$ ($b \approx 35$) | $O(d)$ stack + board copies |
+| Repetition Draw Tracking | `std::unordered_map<std::string, int>` keyed on FIDE FEN-like state | $O(1)$ average lookup / increment per ply | $O(T)$ for $T$ unique positions |
+| Material Scoring | Incremental accumulation on captures in `Player::m_capturedPieces` (`std::vector<PieceType>`) | $O(1)$ per capture | $O(30) = O(1)$ |
+| Medium AI | Iterative Minimax (depths $d \in \{2, 3\}$) + MVV-LVA move ordering | $O(b^d)$ up to `1500 ms` | $O(d \cdot M)$ |
+| Expert AI | Iterative Alpha-Beta Pruning ($d \in \{4, 5\}$) + PV/MVV-LVA ordering | $O(b^{d/2})$ best case, $O(b^d)$ worst case (`2500 ms` cap) | $O(d \cdot M)$ |
+| Persistence | JSON serialization (`nlohmann::json`) + `.tmp`/`.bak` atomic replacement | $O(P + K + H)$ ($P \le 32$ pieces, $K$ positions, $H$ moves) | $O(P + K + H)$ |
 
 ---
 
 ## Project Architecture
 
-The codebase is organized into three strictly layered targets so chess rules and local storage remain independent of rendering:
+### Layered CMake Architecture
 
-```text
-+-------------------------------------------------------------------+
-|                   ChessGame (SFML 3.x Application)                |
-|  main.cpp -> Application -> AppSession                            |
-|    - Screens: MainMenu, SavedGamesScreen, GameHistoryScreen,      |
-|               GameHistoryDetailsScreen                            |
-|    - Gameplay UI: GameplayHud, ModalDialog, Button, Renderer      |
-|    - Input & Assets: InputHandler, BoardController, ResourceManager|
-+--------------------+--------------------------+-------------------+
-                     |                          |
-                     v                          v
-+------------------------------+   +--------------------------------+
-| chess_storage (Pure C++17)   |   | chess_engine (Pure C++17)      |
-|  - SaveGameManager           |   |  - Game, GameRules, Player     |
-|  - GameHistoryManager        |-->|  - MoveValidator, Board        |
-|  - GameSerializer (JSON)     |   |  - Position, Move, ChessTypes  |
-|  - FileStorage (Safe I/O)    |   |  - Piece -> 6 Piece Subclasses |
-|  - SavedGameData / HistoryRec|   +--------------------------------+
-+------------------------------+
+```mermaid
+flowchart TB
+    UI["ChessGame Executable (SFML 3.0.2 GUI)\nApplication, AppSession, MainMenu, GameplayHud,\nModalDialog, SavedGamesScreen, GameHistoryScreen,\nGameHistoryDetailsScreen, Renderer, InputHandler,\nBoardController, ResourceManager"]
+    AI["chess_ai Static Library (Pure C++17 + std::thread)\nGameController, ComputerPlayer,\nChessAI, BoardEvaluator"]
+    Store["chess_storage Static Library (Pure C++17 + JSON)\nSaveGameManager, GameHistoryManager,\nGameSerializer, FileStorage,\nSavedGameData, GameHistoryRecord"]
+    Engine["chess_engine Static Library (Pure C++17)\nGame, GameRules, Player,\nBoard, MoveValidator, Position, Move, ChessTypes,\nPiece -> Pawn, Knight, Bishop, Rook, Queen, King"]
+
+    UI --> AI
+    UI --> Store
+    UI --> Engine
+    AI --> Engine
+    Store --> Engine
 ```
 
-- **`chess_engine` (static library):** Zero SFML or JSON dependencies. Manages board pieces, legal move simulation, special rules, repetition keys, move clocks, player scores, completed move history (`MoveRecord`), and restorable `GameSnapshot` objects.
-- **`chess_storage` (static library):** Zero SFML dependencies. Implements atomic temporary-file/backup replacement (`FileStorage::writeFileSafe`), versioned JSON schema validation (`GameSerializer`), unfinished save management (`SaveGameManager`), and duplicate-safe completed-match history (`GameHistoryManager`).
-  - **Windows storage location:** `%APPDATA%\ChessGame\{saves,history}\`
-  - **Linux/macOS fallback:** `$XDG_DATA_HOME/ChessGame/` or `~/.local/share/ChessGame/`
-- **`ChessGame` (executable):** Owns `sf::RenderWindow`, polls SFML 3 events, drives the 9-state `AppState` machine (`MainMenu`, `DifficultySelection`, `SavedGames`, `GameHistory`, `GameHistoryDetails`, `Playing`, `Promotion`, `Confirmation`, `GameOver`), and keeps the UI synchronized with `Game`.
+### UI Navigation & State Flow (`AppSession`)
 
----
+```mermaid
+flowchart TD
+    Root["MainMenu\n(Play Game, Load Game, Game History, Exit)"]
+    Mode["ModeSelection\n(Single Player, Multiplayer, Back)"]
+    Diff["DifficultySelection\n(Easy, Medium, Expert, Back)"]
+    Load["SavedGames\n(Continue Game, Delete Save, Main Menu)"]
+    Hist["GameHistory\n(View Details, Delete Record, Clear All, Main Menu)"]
+    Details["GameHistoryDetails\n(Move History, Delete Record, Back to History)"]
+    Play["Playing\n(Board + HUD + Save / Restart / Main Menu / Claim Draw)"]
+    Promo["Promotion\n(Queen, Rook, Bishop, Knight)"]
+    Confirm["Confirmation\n(Exit / Restart / Main Menu / Unfinished Save-or-Exit /\nDelete / Clear All / Claim Draw / Notification)"]
+    Over["GameOver\n(Restart Game, Main Menu)"]
 
-## OOP Concepts Used
+    Root -->|"Play Game"| Mode
+    Mode -->|"Single Player / Multiplayer"| Diff
+    Mode -->|"Back / Esc"| Root
+    Diff -->|"Easy / Medium / Expert"| Play
+    Diff -->|"Back / Esc"| Mode
+    Root -->|"Load Game"| Load
+    Load -->|"Continue Game"| Play
+    Root -->|"Game History"| Hist
+    Hist -->|"View Details"| Details
+    Details -->|"Back to History"| Hist
+    Play -->|"Pawn reaches last rank"| Promo
+    Promo -->|"Choice selected"| Play
+    Promo -->|"Checkmate / Draw"| Over
+    Play -->|"Checkmate / Draw"| Over
+    Play -->|"Button action / Unfinished leave"| Confirm
+    Load -->|"Delete Save"| Confirm
+    Hist -->|"Delete / Clear All"| Confirm
+    Root -->|"Exit"| Confirm
+    Over -->|"Restart Game"| Play
+    Over -->|"Main Menu"| Root
+```
 
-- **Abstraction:** `Piece` (`src/pieces/Piece.hpp`) defines pure virtual movement, attack, point-value, and `clone()` interfaces.
-- **Inheritance & Polymorphism:** `Pawn`, `Knight`, `Bishop`, `Rook`, `Queen`, and `King` override piece-specific destinations and attack squares polymorphically.
-- **Encapsulation:** Private board grids, castling flags, player captures/scores, button/dialog states, and file persistence internals sit behind validated public methods (`Board`, `Game`, `SaveGameManager`, `GameHistoryManager`).
-- **Composition:** `Game` composes `Board`, two `Player`s, `MoveValidator`, and `GameRules`; `SaveGameManager` and `GameHistoryManager` compose `FileStorage`; `AppSession` composes the screens, HUD, dialog, renderer, controller, and storage managers.
-- **RAII & Safe Memory Management:** `Board` owns pieces with `std::unique_ptr<Piece>` and performs deep copies via `Piece::clone()`; `ResourceManager` manages loaded SFML resources; `FileStorage` opens streams in scoped blocks and writes via `.tmp`/`.bak` replacement so failed writes preserve previous valid files.
+### Computer Opponent Async Turn Workflow (`SinglePlayer`)
+
+```mermaid
+sequenceDiagram
+    participant Human as "Human (Main Thread)"
+    participant Controller as "GameController"
+    participant Game as "Game + Board"
+    participant Worker as "ComputerPlayer (std::thread)"
+
+    Human->>Controller: "tryHumanMove(from, to)"
+    Controller->>Game: "makeMove(from, to)"
+    alt "Match continues & Black turn"
+        Controller->>Game: "Deep-copy Board snapshot"
+        Controller->>Worker: "startSearch(snapshot, Black, difficulty, token)"
+        Note over Human,Controller: "HUD shows 'Computer is thinking...'; board clicks blocked"
+        Worker->>Worker: "ChessAI::findBestMove() with cancelFlag"
+        Worker-->>Controller: "Deliver Move if cancelFlag == false"
+        Note over Controller: "On next frame update()"
+        Controller->>Controller: "Verify searchToken == m_generationToken"
+        Controller->>Game: "makeMove(aiMove.from, aiMove.to, promoChoice)"
+        Controller-->>Human: "HUD updates score & returns control to White"
+    end
+```
+
+### Save & Load Workflow
+
+```mermaid
+flowchart LR
+    SaveBtn["Gameplay: Save Game\n(or Save and Exit)"] --> Guard{"Game::canSaveGame()?\n(Not promoting & not finished)"}
+    Guard -->|"No"| NotifyErr["ModalDialog Notification\n(Cannot save)"]
+    Guard -->|"Yes"| Export["Game::exportSnapshot()"]
+    Export --> Serialize["GameSerializer::serializeSavedGame()\n(JSON formatVersion 2)"]
+    Serialize --> Atomic["FileStorage::writeFileSafe()\n(.tmp -> .bak -> target.json)"]
+
+    LoadMenu["Main Menu: Load Game"] --> Scan["SaveGameManager::listSavedGames()\n(Validates JSON & rules; warns on corrupt)"]
+    Scan --> Resume["SaveGameManager::loadGame()"]
+    Resume --> Restore["GameController::restoreFromSnapshot()"]
+    Restore -->|"Single Player & Black turn"| RestartAI["Automatically starts ComputerPlayer search"]
+    Restore -->|"Human turn"| ActivePlay["Resumes interactive play with full state"]
+```
 
 ---
 
 ## Folder Structure
 
+Generated from the actual workspace source and asset directories:
+
 ```text
 Chess/
 ├── assets/
 │   ├── fonts/
-│   │   ├── DejaVuSans-Bold.ttf
-│   │   └── LICENSE_DEJAVU
-│   └── pieces/                       # 12 original transparent PNG piece sprites
+│   │   ├── DejaVuSans-Bold.ttf           # UI typeface
+│   │   └── LICENSE_DEJAVU                # DejaVu / Bitstream Vera / Arev font license
+│   └── pieces/                           # 12 original transparent PNG piece sprites
+│       ├── b_bishop.png ... b_rook.png
+│       └── w_bishop.png ... w_rook.png
 ├── docs/
-│   └── screenshots/                  # Captured live UI & gameplay screenshots
+│   └── screenshots/                      # 10 live screenshots captured from Chess.exe
+│       ├── main-menu.png
+│       ├── mode-selection.png
+│       ├── difficulty-selection.png
+│       ├── single-player-gameplay.png
+│       ├── gameplay-highlights.png
+│       ├── pawn-promotion.png
+│       ├── saved-games.png
+│       ├── game-history.png
+│       ├── game-history-details.png
+│       └── game-over-checkmate.png
 ├── src/
-│   ├── engine/                       # Board, ChessTypes, Move, MoveValidator, Position
-│   ├── pieces/                       # Abstract Piece & 6 derived piece classes
-│   ├── game/                         # Game (snapshots + history), GameRules, Player
-│   ├── storage/                      # FileStorage, GameSerializer, SaveGameManager,
-│   │                                 # GameHistoryManager, SavedGameData, GameHistoryRecord
-│   ├── gui/                          # Application, AppSession, MainMenu, GameplayHud,
-│   │                                 # ModalDialog, Renderer, Button, UiHelpers,
-│   │                                 # SavedGamesScreen, GameHistoryScreen,
-│   │                                 # GameHistoryDetailsScreen
-│   ├── input/                        # BoardController, InputHandler
-│   ├── resources/                    # ResourceManager
-│   └── main.cpp                      # Desktop application entry point
+│   ├── ai/                               # Pure C++17 computer opponent & evaluation
+│   │   ├── BoardEvaluator.{hpp,cpp}      # Material + positional + king safety + mobility + pawn eval
+│   │   ├── ChessAI.{hpp,cpp}             # Easy sampling, Medium Minimax, Expert Alpha-Beta Pruning
+│   │   └── ComputerPlayer.{hpp,cpp}      # Asynchronous std::thread search & cancellation wrapper
+│   ├── engine/                           # Pure C++17 board model & move legality
+│   │   ├── Board.{hpp,cpp}               # 8x8 unique_ptr piece grid, deep copy, castling, en passant
+│   │   ├── ChessTypes.{hpp,cpp}          # PieceType, PieceColor, GameMode, Difficulty, GameStatus, DrawReason
+│   │   ├── Move.{hpp,cpp}                # Move & MoveRecord algebraic history structs
+│   │   ├── MoveValidator.{hpp,cpp}       # Attack detection, check/pin filtering, legal move generation
+│   │   └── Position.{hpp,cpp}            # 0-based (row, col) <-> algebraic ("e2") conversions
+│   ├── game/                             # Match rules, players, snapshots & turn orchestration
+│   │   ├── Game.{hpp,cpp}                # Match state, clocks, FIDE repetition keys, GameSnapshot export/restore
+│   │   ├── GameController.{hpp,cpp}      # Turn controller coordinating Game + async ComputerPlayer
+│   │   ├── GameRules.{hpp,cpp}           # Highlight policy, point values, dead positions, position keys
+│   │   └── Player.{hpp,cpp}              # Material score & captured-piece list per side
+│   ├── gui/                              # SFML 3 desktop screens, HUD, modal dialogs & renderer
+│   │   ├── Application.{hpp,cpp}         # Window lifecycle, OpenGL context, asset resolution, 60 FPS loop
+│   │   ├── AppSession.{hpp,cpp}          # Application state machine integrating controller, storage & UI
+│   │   ├── Button.{hpp,cpp}              # Hover/pressed/disabled neutral grayscale button widget
+│   │   ├── GameHistoryDetailsScreen.{hpp,cpp} # Completed match metadata & paginated move notation viewer
+│   │   ├── GameHistoryScreen.{hpp,cpp}   # Completed match browser with Delete & Clear All actions
+│   │   ├── GameplayHud.{hpp,cpp}         # Status card, Player/Computer score cards, sidebar buttons
+│   │   ├── MainMenu.{hpp,cpp}            # Root menu, Mode Selection, Difficulty Selection
+│   │   ├── ModalDialog.{hpp,cpp}         # Promotion, confirmations, notifications, 3-way unfinished exit, Game Over
+│   │   ├── Renderer.{hpp,cpp}            # Responsive board layout, square/piece/highlight/drag rendering
+│   │   ├── SavedGamesScreen.{hpp,cpp}    # Saved match browser with Continue & Delete Save
+│   │   └── UiHelpers.{hpp,cpp}           # Shared screen framing and display label formatting
+│   ├── input/                            # SFML input translation & mouse/drag board controller
+│   │   ├── BoardController.{hpp,cpp}     # Selection, click-to-move, drag-and-drop & turn blocking
+│   │   └── InputHandler.{hpp,cpp}        # SFML 3 event polling -> typed InputEvent queue
+│   ├── pieces/                           # Polymorphic piece hierarchy
+│   │   ├── Piece.{hpp,cpp}               # Abstract Piece base class & ray/offset helpers
+│   │   ├── Pawn.{hpp,cpp}
+│   │   ├── Knight.{hpp,cpp}
+│   │   ├── Bishop.{hpp,cpp}
+│   │   ├── Rook.{hpp,cpp}
+│   │   ├── Queen.{hpp,cpp}
+│   │   └── King.{hpp,cpp}
+│   ├── resources/
+│   │   └── ResourceManager.{hpp,cpp}     # Cached texture & font manager with error diagnostics
+│   ├── storage/                          # Local JSON persistence layer (zero SFML dependency)
+│   │   ├── FileStorage.{hpp,cpp}         # Cross-platform per-user paths & safe atomic file writes
+│   │   ├── GameHistoryManager.{hpp,cpp}  # Duplicate-safe completed-game history persistence
+│   │   ├── GameHistoryRecord.hpp         # Completed match data model
+│   │   ├── GameSerializer.{hpp,cpp}      # JSON format v2/v1 serialization & validation
+│   │   ├── SavedGameData.hpp             # Saved match summary & full payload structs
+│   │   └── SaveGameManager.{hpp,cpp}     # Save, list, load, and delete operations
+│   └── main.cpp                          # Program entry point forwarding executable path
 ├── tests/
-│   ├── test_engine.cpp               # Engine rules, special moves & perft (depths 1..4)
-│   ├── test_storage.cpp              # JSON save/load, corrupted/failed I/O & history tests
-│   └── test_gui_board.cpp            # Offscreen RenderTexture, input, HUD, save/load/history UI
+│   ├── test_engine.cpp                   # Core engine, special moves & Perft (depths 1..4) tests
+│   ├── test_storage.cpp                  # Save/load v1/v2, corrupt JSON, failed write & history tests
+│   ├── test_ai.cpp                       # BoardEvaluator, Easy/Minimax/Alpha-Beta & async thread tests
+│   └── test_gui_board.cpp                # Offscreen RenderTexture, input, HUD & full GUI workflow tests
 ├── .gitignore
 └── CMakeLists.txt
 ```
 
 ---
 
-## Chess Rules Supported
+## System Requirements
 
-- **Standard Setup:** White Queen on `D1`, Black Queen on `D8`, White moves first.
-- **Piece Movement & Validation:** All six piece rules, friendly-collision prevention, pin and self-check rejection, double-check escapes, and adjacent-king prevention.
-- **Castling:** Kingside and queenside castling with permanent right revocation and non-attacked transit/destination checks.
-- **En Passant:** Immediate response capture on two-square pawn advance, including pin validation.
-- **Pawn Promotion:** Modal choice of `Queen`, `Rook`, `Bishop`, or `Knight` (turn switches and match saves unlock only after promotion finishes).
-- **Endgame & Draws:** Checkmate, stalemate, threefold/fivefold repetition (FIDE position key), fifty-move/seventy-five-move rule (checkmate takes precedence), and material-based dead positions (`K vs K`, `K+N vs K`, `K+B(s)` same-color bishops).
-- **Material Scoring:** `Pawn = 1`, `Knight = 3`, `Bishop = 3`, `Rook = 5`, `Queen = 9`, `King = Priceless`.
-
----
-
-## Difficulty Modes
-
-All three difficulty modes enforce **identical chess rules** without AI opponents:
-
-| Difficulty | Selected Square Outline | Legal Move Indicators | Legal Capture Rings |
-| :--- | :---: | :---: | :---: |
-| **Easy** | Yes | Yes | Yes |
-| **Medium** | Yes | Yes | Yes |
-| **Expert** | Yes | No | No |
+- **Operating System:** Windows 10/11 (`x64` verified); portable C++17 / CMake / SFML 3 source supports Linux and macOS builds as well.
+- **Running the Packaged Windows Release (`Chess.exe`):** Windows 64-bit with OpenGL support (no external compiler, SFML DLLs, or runtime installers needed).
+- **Building from Source:**
+  - C++17 compiler (tested with WinLibs MinGW-w64 `g++` 16.2.0; compatible with GCC, Clang, and MSVC)
+  - CMake `3.22` or newer
+  - Git and internet access on initial CMake configure (to fetch SFML `3.0.2` and `nlohmann/json v3.11.3`)
 
 ---
 
-## Game Controls
+## Dependency Installation
 
-| Action | Input |
-| :--- | :--- |
-| **Select / switch piece** | Left-click a friendly piece |
-| **Move / capture** | Left-click a legal square or drag-and-drop onto it |
-| **Cancel selection / modal** | Right-click on the board or press `Escape` |
-| **Main Menu options** | `Play Game`, `Load Game`, `Game History`, `Exit` |
-| **Gameplay sidebar** | `Save Game`, `Restart Game`, `Main Menu`, conditional `Claim Draw` |
-| **Leave unfinished match** | `Save and Exit`, `Exit Without Saving`, or `Cancel` |
+Both third-party C++ dependencies are automatically downloaded and pinned via CMake `FetchContent` during the first configure step:
 
----
+- **SFML `3.0.2`:** `https://github.com/SFML/SFML.git` (`GIT_TAG 3.0.2`, static build `BUILD_SHARED_LIBS=OFF`, Audio/Network modules disabled).
+- **nlohmann/json `v3.11.3`:** `https://github.com/nlohmann/json.git` (`GIT_TAG v3.11.3`, header-only target `nlohmann_json::nlohmann_json`, tests/install disabled).
+- **POSIX Threads (`Threads::Threads`):** Resolved automatically by CMake (`find_package(Threads REQUIRED)`).
 
-## Installation Instructions
-
-```bash
-git clone <your-repository-url>
-cd Chess
-```
-
-*(If running a pre-built Windows Release archive instead, extract the ZIP and keep `assets/` alongside `Chess.exe`. User saves and match history are stored automatically in `%APPDATA%\ChessGame`.)*
+> **Windows MinGW Tip:** Install your MinGW toolchain in a space-free path such as `C:\WinLibs\bin` to avoid static library linker failures caused by spaces in tool paths.
 
 ---
 
-## Dependencies Setup (SFML & nlohmann/json)
+## Build Instructions
 
-CMake `FetchContent` downloads and pins both dependencies automatically on first configure:
-
-- **SFML `3.0.2`:** `https://github.com/SFML/SFML.git` (`GIT_TAG 3.0.2`, static build, Audio/Network disabled).
-- **nlohmann/json `v3.11.3`:** `https://github.com/nlohmann/json.git` (`GIT_TAG v3.11.3`, header-only target linked into `chess_storage`).
-
-> **Windows MinGW Tip:** Keep your MinGW toolchain in a space-free path such as `C:\WinLibs\bin` to avoid linker path-quoting failures with static archives.
-
----
-
-## CMake Build Instructions
+From the project root (`Chess/`):
 
 ```powershell
-# Configure both Debug and Release configurations
+# 1. Configure Debug & Release configurations with Ninja Multi-Config
 cmake -B build -G "Ninja Multi-Config"
 
-# Build Release
+# 2. Build Release binaries
 cmake --build build --config Release
 
-# Build Debug
+# 3. Build Debug binaries
 cmake --build build --config Debug
-
-# Optional: Stage clean Windows distribution folder
-cmake --install build --config Release --component ChessApp --prefix dist/Chess
 ```
+
+*(Compiler flags configured in [CMakeLists.txt](CMakeLists.txt): `C++17`, `-Wall -Wextra -Wpedantic` on GCC/Clang or `/W4 /permissive-` on MSVC, plus static MinGW linkage `-static -static-libgcc -static-libstdc++` and Windows GUI subsystem `WIN32_EXECUTABLE TRUE` on `Chess.exe`.)*
 
 ---
 
 ## Execution Instructions
 
+CMake copies `assets/` alongside `Chess.exe` after every build, and `Application::resolveAssetsDirectory()` resolves assets relative to the executable directory first:
+
 ```powershell
-# Run Release executable
+# Launch Release graphical application
 .\build\Release\Chess.exe
 
-# Run Debug executable
+# Launch Debug graphical application
 .\build\Debug\Chess.exe
 ```
 
@@ -274,43 +490,65 @@ cmake --install build --config Release --component ChessApp --prefix dist/Chess
 
 ## Testing Instructions
 
-Run all three **CTest** suites:
+All test targets are registered with **CTest**:
 
 ```powershell
-# Release test run
+# Run full suite on Release build
 ctest --test-dir build -C Release --output-on-failure
 
-# Debug test run
+# Run full suite on Debug build
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-Test targets covered:
-1. **`ChessEngineTests`** (`tests/test_engine.cpp`): Board model, movement, pins/checks, castling, en passant, promotion, draws, scoring, and **perft** (starting position depths 1–4: `20`, `400`, `8,902`, `197,281`, plus Kiwipete, pin endgame, and promotion/castling positions).
-2. **`StorageTests`** (`tests/test_storage.cpp`): Full save/load round-trips across simulated restarts, multiple saves, deletion, corrupted/incompatible/missing JSON recovery, safe atomic write failure preservation, post-load castling/en passant/draw continuity, completed-game history recording, duplicate prevention, and record deletion/clearing.
-3. **`GuiBoardTests`** (`tests/test_gui_board.cpp`): Offscreen `sf::RenderTexture` verification, coordinate mapping & multi-size responsiveness, click/drag input, Easy/Medium/Expert hint filtering, HUD layout, and end-to-end GUI flows for saving, resuming, unfinished exit confirmations, game history browsing, and record deletion.
+Individual test executables and coverage:
+1. **`chess_tests` (`ChessEngineTests`):** Board setup, coordinates, all 6 piece rules, pins, checks, castling, en passant, promotions, draw rules, scoring, and **Perft** move-generation verification (starting position depths 1–4: `20`, `400`, `8,902`, `197,281`; plus Kiwipete, pin endgame, and promotion/castling FENs).
+2. **`storage_tests` (`StorageTests`):** Complete state save/load round-trips across restarts, `formatVersion` 1 and 2 loading, castling/en passant/draw continuation after loading, multiple saves, deletion, corrupted/incompatible/missing files, atomic safe write preservation, duplicate history prevention, and history deletion/clear.
+3. **`ai_tests` (`ChessAiTests`):** `BoardEvaluator` centipawn weights and mate priority, `Easy` / `Medium` (Minimax) / `Expert` (Alpha-Beta) move searches, tactical mates, check response, AI pawn promotion, castling/en passant legal move generation, `GameController` turn blocking, worker cancellation on restart, and saving/reloading mid-AI turn.
+4. **`gui_board_tests` (`GuiBoardTests`):** Offscreen `sf::RenderTexture` verification, coordinate mapping & multi-size resize stability, mouse/drag/keyboard controls, difficulty hint rules, HUD synchronization, mode/difficulty navigation, Single Player async UI workflow, Pawn Promotion modal, and full Save/Load/History GUI flows.
+
+---
+
+## Windows Deployment Instructions
+
+Generate the standalone Windows Release distribution folder (`Chess.exe`, `assets/`, and third-party license texts without source code or test binaries):
+
+```powershell
+# Build Release & stage standalone install directory
+cmake --build build --config Release
+cmake --install build --config Release --component ChessApp --prefix dist/Chess
+```
+
+Optional — strip debug symbols and compress into a distributable ZIP archive:
+
+```powershell
+strip dist\Chess\Chess.exe
+Compress-Archive -Path dist\Chess\* -DestinationPath dist\Chess-Windows-x64.zip -Force
+```
+
+Runtime user data (`saves/` and `history/`) is stored per-user under `%APPDATA%\ChessGame\` and is excluded from the repository by `.gitignore`.
 
 ---
 
 ## Known Limitations
 
-- **Local Multiplayer Only:** No AI opponent or online multiplayer by design.
-- **Dead-Position Scope:** `GameRules::isDeadPosition()` detects material-based dead positions (`K vs K`, `K+N vs K`, single-color `K+B(s)`). Rare blocked-pawn or non-material forced-draw positions are not automatically flagged.
-- **Platform Verification:** Full build, Windows GUI packaging, and live interactive capture tests were executed on **Windows x64** (`WinLibs` MinGW-w64); testing on a separate clean Windows machine without dev tools and native Linux/macOS window execution were not performed in this environment.
+- **AI Playing Strength & Depth:** The custom offline AI uses iterative Minimax (depth `2`–`3`) and Alpha-Beta Pruning (depth `4`–`5`, adaptive) with heuristic evaluation and a fixed time limit rather than transposition tables, quiescence search, or endgame tablebases.
+- **Dead-Position Detection Scope:** `GameRules::isDeadPosition()` detects material-based dead positions (`K vs K`, `K+N vs K`, and same-color `K+B(s)`). Rare non-material blocked-pawn dead positions are not automatically detected.
+- **Platform Testing Coverage:** Builds, static Windows GUI packaging, PE subsystem checks, CTest suites, and live window captures were verified on **Windows 10/11 (x64)** with WinLibs MinGW-w64; separate clean-host testing without dev tools and native Linux/macOS GUI runs were not executed in this environment.
 
 ---
 
-## License and Resource Credits
+## License and Asset Credits
 
 ### Project License
 
-No open-source license has been selected for this repository yet (`LICENSE` file omitted; standard copyright applies).
+No open-source license has been specified for this repository yet (`LICENSE` file omitted; standard copyright applies).
 
 ### Third-Party Libraries & Assets
 
 | Resource | Usage | License |
 | :--- | :--- | :--- |
-| **SFML 3.0.2** | Windowing, 2D graphics, input events | [zlib/png License](https://github.com/SFML/SFML/blob/3.0.2/license.md) (`Copyright (C) 2007-2025 Laurent Gomila`) |
-| **FreeType** | Font rasterization (via SFML) | [FreeType License (FTL)](https://freetype.org/license.html) |
-| **nlohmann/json v3.11.3** | Structured JSON persistence | [MIT License](https://github.com/nlohmann/json/blob/v3.11.3/LICENSE.MIT) (`Copyright (c) 2013-2022 Niels Lohmann`) |
-| **DejaVuSans-Bold** (`assets/fonts/DejaVuSans-Bold.ttf`) | UI typography | Bitstream Vera / Arev / Public Domain DejaVu License ([`assets/fonts/LICENSE_DEJAVU`](assets/fonts/LICENSE_DEJAVU)) |
-| **Chess Piece Sprites** (`assets/pieces/*.png`) | 12 board & HUD piece icons | Original transparent PNG assets generated for this project |
+| **SFML 3.0.2** | Windowing, 2D rendering, input handling | [zlib/png License](https://github.com/SFML/SFML/blob/3.0.2/license.md) (`Copyright (C) 2007-2025 Laurent Gomila`) |
+| **FreeType** | Font rasterization (fetched by SFML) | [FreeType License (FTL)](https://freetype.org/license.html) |
+| **nlohmann/json v3.11.3** | Local JSON serialization & schema parsing | [MIT License](https://github.com/nlohmann/json/blob/v3.11.3/LICENSE.MIT) (`Copyright (c) 2013-2022 Niels Lohmann`) |
+| **DejaVuSans-Bold** (`assets/fonts/DejaVuSans-Bold.ttf`) | Desktop UI typography | Bitstream Vera / Arev / Public Domain DejaVu License ([`assets/fonts/LICENSE_DEJAVU`](assets/fonts/LICENSE_DEJAVU)) |
+| **Chess Piece Sprites** (`assets/pieces/*.png`) | 12 board & captured-piece sprites | Original transparent PNG assets generated for this project |
