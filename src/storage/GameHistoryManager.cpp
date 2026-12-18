@@ -29,7 +29,7 @@ bool GameHistoryManager::recordCompletedGame(const Game& game, std::string& outE
     record.gameId = game.getGameId();
     record.completedAt = FileStorage::getCurrentTimestamp();
     record.gameMode = game.getGameMode();
-    record.difficulty = game.getDifficulty();
+    record.difficulty = game.isSinglePlayer() ? game.getDifficulty() : std::nullopt;
 
     if (const auto winner = game.getWinner())
     {

@@ -3,6 +3,7 @@
 #include "engine/ChessTypes.hpp"
 #include "game/Game.hpp"
 
+#include <optional>
 #include <string>
 
 namespace chess::storage
@@ -14,7 +15,7 @@ struct SavedGameSummary
     int formatVersion = 2;
     std::string savedAt;
     GameMode gameMode = GameMode::Multiplayer;
-    Difficulty difficulty = Difficulty::Medium;
+    std::optional<Difficulty> difficulty;
     PieceColor currentTurn = PieceColor::White;
     GameStatus status = GameStatus::InProgress;
     int whiteScore = 0;

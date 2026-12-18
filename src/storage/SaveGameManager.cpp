@@ -110,7 +110,10 @@ bool SaveGameManager::listSavedGames(std::vector<SavedGameSummary>& outSummaries
         summary.formatVersion = data.formatVersion;
         summary.savedAt = data.savedAt;
         summary.gameMode = data.snapshot.gameMode;
-        summary.difficulty = data.snapshot.difficulty;
+        summary.difficulty =
+            (data.snapshot.gameMode == GameMode::SinglePlayer)
+                ? data.snapshot.difficulty
+                : std::nullopt;
         summary.currentTurn = data.snapshot.currentTurn;
         summary.status = data.snapshot.status;
         summary.whiteScore = data.snapshot.whiteScore;

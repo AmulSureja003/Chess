@@ -3,6 +3,7 @@
 #include "engine/ChessTypes.hpp"
 #include "engine/Move.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,7 @@ struct GameHistoryRecord
     std::string gameId;
     std::string completedAt;
     GameMode gameMode = GameMode::Multiplayer;
-    Difficulty difficulty = Difficulty::Medium;
+    std::optional<Difficulty> difficulty;
     MatchOutcome outcome = MatchOutcome::Draw;
     GameStatus finalStatus = GameStatus::Draw;
     DrawReason drawReason = DrawReason::None;

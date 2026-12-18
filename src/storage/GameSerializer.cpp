@@ -236,7 +236,6 @@ std::string GameSerializer::serializeSavedGame(const SavedGameData& data)
         {"gameMode", gameModeToString(s.gameMode)},
         {"humanSide", "White"},
         {"computerSide", (s.gameMode == GameMode::SinglePlayer) ? json("Black") : json(nullptr)},
-        {"difficulty", difficultyToString(s.difficulty)},
         {"currentTurn", pieceColorToString(s.currentTurn)},
         {"status", gameStatusToString(s.status)},
         {"state", gameStateToString(s.state)},
@@ -267,6 +266,11 @@ std::string GameSerializer::serializeSavedGame(const SavedGameData& data)
         {"moveHistory", serializeMoveHistory(s.moveHistory)}
     };
 
+    if (s.gameMode == GameMode::SinglePlayer)
+    {
+        root["difficulty"] = difficultyToString(s.difficulty.value_or(Difficulty::Medium));
+    }
+
     return root.dump(2);
 }
 
@@ -294,8 +298,8 @@ bool GameSerializer::deserializeSavedGame(const std::string& jsonText,
         return false;
     }
 
-    const std::array<const char*, 14> requiredFields = {
-        "savedAt", "gameId", "difficulty", "currentTurn", "status", "state",
+    const std::array<const char*, 13> requiredFields = {
+        "savedAt", "gameId", "currentTurn", "status", "state",
         "drawReason", "halfMoveClock", "fullMoveNumber", "castlingRights",
         "enPassantTarget", "players", "pieces", "moveHistory"
     };
@@ -355,9 +359,34 @@ bool GameSerializer::deserializeSavedGame(const std::string& jsonText,
         return false;
     }
 
-    if (!root["difficulty"].is_string() ||
-        !difficultyFromString(root["difficulty"].get<std::string>(), parsed.snapshot.difficulty) ||
-        !root["currentTurn"].is_string() ||
+    if (parsed.snapshot.gameMode == GameMode::SinglePlayer)
+    {
+        Difficulty parsedDifficulty{};
+        if (!root.contains("difficulty") || !root["difficulty"].is_string() ||
+            !difficultyFromString(root["difficulty"].get<std::string>(), parsedDifficulty))
+        {
+            outError = "Missing or invalid difficulty for Single Player saved game.";
+            return false;
+        }
+        parsed.snapshot.difficulty = parsedDifficulty;
+    }
+    else
+    {
+        // Obsolete difficulty values in legacy multiplayer saves are accepted and discarded
+        if (root.contains("difficulty") && !root["difficulty"].is_null())
+        {
+            Difficulty obsolete{};
+            if (!root["difficulty"].is_string() ||
+                !difficultyFromString(root["difficulty"].get<std::string>(), obsolete))
+            {
+                outError = "Invalid obsolete difficulty field in saved game file.";
+                return false;
+            }
+        }
+        parsed.snapshot.difficulty = std::nullopt;
+    }
+
+    if (!root["currentTurn"].is_string() ||
         !pieceColorFromString(root["currentTurn"].get<std::string>(), parsed.snapshot.currentTurn) ||
         !root["status"].is_string() ||
         !gameStatusFromString(root["status"].get<std::string>(), parsed.snapshot.status) ||
@@ -556,7 +585,6 @@ std::string GameSerializer::serializeHistoryRecord(const GameHistoryRecord& reco
         {"gameId", record.gameId},
         {"completedAt", record.completedAt},
         {"gameMode", gameModeToString(record.gameMode)},
-        {"difficulty", difficultyToString(record.difficulty)},
         {"outcome", matchOutcomeToString(record.outcome)},
         {"finalStatus", gameStatusToString(record.finalStatus)},
         {"drawReason", drawReasonToString(record.drawReason)},
@@ -567,6 +595,10 @@ std::string GameSerializer::serializeHistoryRecord(const GameHistoryRecord& reco
         {"totalMoves", record.totalMoves},
         {"moveHistory", serializeMoveHistory(record.moveHistory)}
     };
+    if (record.gameMode == GameMode::SinglePlayer)
+    {
+        root["difficulty"] = difficultyToString(record.difficulty.value_or(Difficulty::Medium));
+    }
     return root.dump(2);
 }
 
@@ -594,8 +626,8 @@ bool GameSerializer::deserializeHistoryRecord(const std::string& jsonText,
         return false;
     }
 
-    const std::array<const char*, 12> requiredFields = {
-        "gameId", "completedAt", "difficulty", "outcome", "finalStatus", "drawReason",
+    const std::array<const char*, 11> requiredFields = {
+        "gameId", "completedAt", "outcome", "finalStatus", "drawReason",
         "whiteScore", "blackScore", "whiteCaptured", "blackCaptured",
         "totalMoves", "moveHistory"
     };
@@ -643,9 +675,33 @@ bool GameSerializer::deserializeHistoryRecord(const std::string& jsonText,
         return false;
     }
 
-    if (!root["difficulty"].is_string() ||
-        !difficultyFromString(root["difficulty"].get<std::string>(), parsed.difficulty) ||
-        !root["outcome"].is_string() ||
+    if (parsed.gameMode == GameMode::SinglePlayer)
+    {
+        Difficulty parsedDifficulty{};
+        if (!root.contains("difficulty") || !root["difficulty"].is_string() ||
+            !difficultyFromString(root["difficulty"].get<std::string>(), parsedDifficulty))
+        {
+            outError = "Missing or invalid difficulty in Single Player history record.";
+            return false;
+        }
+        parsed.difficulty = parsedDifficulty;
+    }
+    else
+    {
+        if (root.contains("difficulty") && !root["difficulty"].is_null())
+        {
+            Difficulty obsolete{};
+            if (!root["difficulty"].is_string() ||
+                !difficultyFromString(root["difficulty"].get<std::string>(), obsolete))
+            {
+                outError = "Invalid obsolete difficulty in history record.";
+                return false;
+            }
+        }
+        parsed.difficulty = std::nullopt;
+    }
+
+    if (!root["outcome"].is_string() ||
         !matchOutcomeFromString(root["outcome"].get<std::string>(), parsed.outcome) ||
         !root["finalStatus"].is_string() ||
         !gameStatusFromString(root["finalStatus"].get<std::string>(), parsed.finalStatus) ||
