@@ -205,11 +205,11 @@ void GameplayHud::render(sf::RenderTarget& target,
             static_cast<unsigned int>(std::clamp(m_statusCard.size.y * 0.165f, 11.f, 15.f));
         const float leftX = m_statusCard.position.x + 12.f;
 
-        const std::string modePrefix =
-            game.isSinglePlayer() ? "Single Player" : "Multiplayer";
-        sf::Text modeText(*font,
-                          modePrefix + "  |  " + difficultyLabel(game.getDifficulty()),
-                          lineSize);
+        const std::string headerLine =
+            game.isSinglePlayer()
+                ? ("Single Player  |  " + difficultyLabel(game.getDifficulty()))
+                : "Multiplayer";
+        sf::Text modeText(*font, headerLine, lineSize);
         modeText.setFillColor(SECONDARY_TEXT_COLOR);
         modeText.setPosition({leftX, m_statusCard.position.y + m_statusCard.size.y * 0.12f});
         target.draw(modeText);

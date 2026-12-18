@@ -21,6 +21,7 @@ enum class MenuView
 enum class MenuAction
 {
     None,
+    StartMultiplayer,
     StartEasy,
     StartMedium,
     StartExpert,
@@ -29,7 +30,7 @@ enum class MenuAction
     Exit
 };
 
-// Neutral-grayscale Main Menu (Play Game -> Single/Multiplayer -> Easy/Medium/Expert)
+// Neutral-grayscale Main Menu (Play Game -> Single Player -> Difficulty | Multiplayer -> Start)
 class MainMenu
 {
 public:

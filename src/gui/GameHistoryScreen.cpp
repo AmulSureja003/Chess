@@ -236,11 +236,14 @@ void GameHistoryScreen::render(sf::RenderTarget& target, const sf::Font* font) c
                 const float topY = m_rowBounds[i].position.y + 10.f;
                 const float subY = m_rowBounds[i].position.y + m_rowBounds[i].size.y * 0.54f;
 
-                const std::string line1Text =
+                std::string line1Text =
                     rec.gameId +
-                    "  |  " + gameModeDisplayName(rec.gameMode) +
-                    "  |  " + difficultyDisplayName(rec.difficulty) +
-                    "  |  " + rec.completedAt;
+                    "  |  " + gameModeDisplayName(rec.gameMode);
+                if (rec.gameMode == GameMode::SinglePlayer)
+                {
+                    line1Text += "  |  " + difficultyDisplayName(rec.difficulty);
+                }
+                line1Text += "  |  " + rec.completedAt;
                 sf::Text line1(*font, line1Text, 12);
                 line1.setFillColor(PRIMARY_TEXT);
                 line1.setPosition({x, topY});

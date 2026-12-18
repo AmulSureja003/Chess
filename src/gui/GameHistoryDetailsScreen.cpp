@@ -179,11 +179,14 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
                        ? "Stalemate"
                        : drawReasonDisplayName(m_record.drawReason));
 
-        sf::Text row1(*font,
-                      "Mode: " + gameModeDisplayName(m_record.gameMode) +
-                          "   |   Difficulty: " + difficultyDisplayName(m_record.difficulty) +
-                          "   |   " + m_record.completedAt,
-                      13);
+        std::string row1Text = "Mode: " + gameModeDisplayName(m_record.gameMode);
+        if (m_record.gameMode == GameMode::SinglePlayer)
+        {
+            row1Text += "   |   Difficulty: " + difficultyDisplayName(m_record.difficulty);
+        }
+        row1Text += "   |   " + m_record.completedAt;
+
+        sf::Text row1(*font, row1Text, 13);
         row1.setFillColor(PRIMARY_TEXT);
         row1.setPosition({sx, sy});
         target.draw(row1);

@@ -368,6 +368,9 @@ bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewP
         const GameMode selectedMode = m_mainMenu.getSelectedMode();
         switch (action)
         {
+        case MenuAction::StartMultiplayer:
+            startNewGame(Difficulty::Easy, GameMode::Multiplayer);
+            break;
         case MenuAction::StartEasy:
             startNewGame(Difficulty::Easy, selectedMode);
             break;

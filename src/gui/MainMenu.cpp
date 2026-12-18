@@ -202,8 +202,7 @@ MenuAction MainMenu::handleLeftRelease(sf::Vector2f viewPos)
         {
             m_selectedMode = GameMode::Multiplayer;
             resetAllButtons();
-            m_view = MenuView::DifficultySelect;
-            return MenuAction::None;
+            return MenuAction::StartMultiplayer;
         }
         if (m_modeBackButton.handleLeftRelease(viewPos))
         {
@@ -278,9 +277,7 @@ void MainMenu::render(sf::RenderTarget& target, const sf::Font* font) const
         }
         else if (m_view == MenuView::DifficultySelect)
         {
-            subLabel = (m_selectedMode == GameMode::SinglePlayer)
-                           ? "Single Player - Select Difficulty"
-                           : "Multiplayer - Select Difficulty";
+            subLabel = "Single Player - Select Difficulty";
         }
 
         sf::Text subtitle(*font, subLabel, subSize);
