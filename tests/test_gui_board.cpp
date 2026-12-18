@@ -10,6 +10,7 @@
 #include "input/InputHandler.hpp"
 #include "pieces/Piece.hpp"
 #include "resources/ResourceManager.hpp"
+#include "storage/FileStorage.hpp"
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Image.hpp>
@@ -19,10 +20,30 @@
 #include <SFML/Window/Mouse.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <iostream>
+#include <string>
 
 namespace
 {
+
+struct ScopedGuiStorage
+{
+    std::filesystem::path root;
+
+    explicit ScopedGuiStorage(const std::string& tag)
+    {
+        std::error_code ec;
+        root = std::filesystem::temp_directory_path(ec) / ("ChessGuiTest_" + tag);
+        std::filesystem::remove_all(root, ec);
+    }
+
+    ~ScopedGuiStorage()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+};
 
 int g_failures = 0;
 
@@ -462,10 +483,12 @@ void testGameplayHudAndLayout(const chess::resources::ResourceManager& resources
         CHECK(rectInside(sidebar, hud.getPlayer1CardBounds()));
         CHECK(rectInside(sidebar, hud.getPlayer2CardBounds()));
         CHECK(rectInside(sidebar, hud.getClaimDrawButton().getBounds()));
+        CHECK(rectInside(sidebar, hud.getSaveButton().getBounds()));
         CHECK(rectInside(sidebar, hud.getRestartButton().getBounds()));
         CHECK(rectInside(sidebar, hud.getMainMenuButton().getBounds()));
 
         CHECK(!hud.getPlayer1CardBounds().findIntersection(hud.getPlayer2CardBounds()).has_value());
+        CHECK(!hud.getSaveButton().getBounds().findIntersection(hud.getRestartButton().getBounds()).has_value());
         CHECK(!hud.getRestartButton().getBounds().findIntersection(hud.getMainMenuButton().getBounds()).has_value());
     }
 
@@ -565,7 +588,8 @@ bool sendClick(chess::gui::AppSession& session, sf::Vector2f viewPos)
 
 void testDialogsAndStateMachine(const chess::resources::ResourceManager& resources)
 {
-    chess::gui::AppSession session;
+    ScopedGuiStorage tempStore("dialogs");
+    chess::gui::AppSession session(chess::storage::FileStorage(tempStore.root));
     session.updateLayout({1024u, 720u});
     sf::RenderTexture rt({1024u, 720u});
 
@@ -594,7 +618,7 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     CHECK(sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter())); // Confirm Exit
 
     // 2. MainMenu -> DifficultySelection -> Playing (Expert) & Restart Confirmation
-    chess::gui::AppSession session2;
+    chess::gui::AppSession session2(chess::storage::FileStorage(tempStore.root));
     session2.updateLayout({1024u, 720u});
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::DifficultySelection);
@@ -717,7 +741,8 @@ void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManage
     const sf::Font* font = resources.getFont("ui_bold");
     CHECK(font != nullptr && font->isSmooth());
 
-    chess::gui::AppSession session;
+    ScopedGuiStorage tempStore("polish");
+    chess::gui::AppSession session(chess::storage::FileStorage(tempStore.root));
 
     // 1. Zero-size / minimized updateLayout must safely preserve previous valid geometry
     session.updateLayout({1024u, 720u});
@@ -745,6 +770,7 @@ void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManage
         CHECK(rectInside(sidebar, hud.getStatusCardBounds()));
         CHECK(rectInside(sidebar, hud.getPlayer1CardBounds()));
         CHECK(rectInside(sidebar, hud.getPlayer2CardBounds()));
+        CHECK(rectInside(sidebar, hud.getSaveButton().getBounds()));
         CHECK(rectInside(sidebar, hud.getRestartButton().getBounds()));
         CHECK(rectInside(sidebar, hud.getMainMenuButton().getBounds()));
 
@@ -837,6 +863,124 @@ void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManage
 
 } // namespace
 
+void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& resources)
+{
+    ScopedGuiStorage tempStore("save_load_history_gui");
+    sf::RenderTexture rt({1024u, 720u});
+
+    std::string savedMatchId;
+    // 1. Start match, play moves with capture, save via Save Game button, then leave via Save and Exit
+    {
+        chess::gui::AppSession session(chess::storage::FileStorage(tempStore.root));
+        session.updateLayout({1024u, 720u});
+
+        sendClick(session, session.getMainMenu().getPlayButton().getBounds().getCenter());
+        sendClick(session, session.getMainMenu().getEasyButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Playing);
+        savedMatchId = session.getGame().getGameId();
+
+        auto playSq = [&](const chess::Position& sq)
+        {
+            sendClick(session, session.getRenderer().boardToPixelCenter(sq));
+        };
+        playSq({6, 4}); playSq({4, 4}); // e2 -> e4
+        playSq({1, 3}); playSq({3, 3}); // d7 -> d5
+        playSq({4, 4}); playSq({3, 3}); // e4 -> d5 (P1 score = 1)
+        CHECK(session.hasUnsavedProgress());
+
+        // Click Save Game -> Notification -> OK
+        sendClick(session, session.getHud().getSaveButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Confirmation);
+        CHECK(session.getDialog().getType() == chess::gui::DialogType::Notification);
+        session.render(rt, resources);
+        rt.display();
+        sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Playing);
+        CHECK(!session.hasUnsavedProgress());
+
+        // Make another move -> Main Menu prompts Save and Exit / Exit Without Saving / Cancel
+        playSq({1, 2}); playSq({2, 2}); // c7 -> c6
+        CHECK(session.hasUnsavedProgress());
+        sendClick(session, session.getHud().getMainMenuButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Confirmation);
+        CHECK(session.getDialog().getType() == chess::gui::DialogType::UnfinishedMainMenuConfirmation);
+
+        // Cancel keeps playing
+        sendClick(session, session.getDialog().getTertiaryButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Playing);
+
+        // Window close X also triggers 3-option dialog on unfinished game
+        CHECK(!session.requestWindowClose());
+        CHECK(session.getDialog().getType() == chess::gui::DialogType::UnfinishedExitConfirmation);
+        // Save and Exit saves and closes cleanly
+        CHECK(sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter()));
+    }
+
+    // 2. New AppSession (app restart) -> Load Game screen -> Resume -> Finish Checkmate -> Game History
+    {
+        chess::gui::AppSession session(chess::storage::FileStorage(tempStore.root));
+        session.updateLayout({1024u, 720u});
+
+        sendClick(session, session.getMainMenu().getLoadGameButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::SavedGames);
+        CHECK(session.getSavedGamesScreen().getSavedGames().size() == 1);
+        CHECK(session.getSavedGamesScreen().getSavedGames()[0].gameId == savedMatchId);
+        CHECK(session.getSavedGamesScreen().getSavedGames()[0].completedMoves == 4);
+        session.render(rt, resources);
+        rt.display();
+
+        // Continue saved match
+        sendClick(session, session.getSavedGamesScreen().getContinueButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Playing);
+        CHECK(session.getGame().getGameId() == savedMatchId);
+        CHECK(session.getGame().getPlayer1().getScore() == 1);
+        CHECK(session.getGame().getCurrentTurn() == chess::PieceColor::White);
+        CHECK(session.getGame().getDifficulty() == chess::Difficulty::Easy);
+
+        // Finish match from resumed board (checkmate on f7)
+        auto playSq = [&](const chess::Position& sq)
+        {
+            sendClick(session, session.getRenderer().boardToPixelCenter(sq));
+        };
+        playSq({3, 3}); playSq({2, 2}); // d5 -> c6 (+1 -> P1=2)
+        playSq({0, 6}); playSq({2, 5}); // Nf6
+        playSq({7, 3}); playSq({3, 7}); // Qh5
+        playSq({0, 1}); playSq({2, 0}); // Na6
+        playSq({7, 5}); playSq({4, 2}); // Bc4
+        playSq({1, 7}); playSq({2, 7}); // h6
+        playSq({3, 7}); playSq({1, 5}); // Qxf7#
+        CHECK(session.getState() == chess::gui::AppState::GameOver);
+
+        // Completed game was automatically recorded and removed from unfinished saves
+        CHECK(!session.getSaveManager().hasSavedGame(savedMatchId));
+        CHECK(session.getHistoryManager().hasRecord(savedMatchId));
+
+        sendClick(session, session.getDialog().getSecondaryButton().getBounds().getCenter()); // Main Menu
+        CHECK(session.getState() == chess::gui::AppState::MainMenu);
+
+        // Open Game History -> View Details -> Delete Record
+        sendClick(session, session.getMainMenu().getHistoryButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::GameHistory);
+        CHECK(session.getHistoryScreen().getRecords().size() == 1);
+        session.render(rt, resources);
+        rt.display();
+
+        sendClick(session, session.getHistoryScreen().getDetailsButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::GameHistoryDetails);
+        CHECK(session.getHistoryDetailsScreen().getRecord().gameId == savedMatchId);
+        CHECK(session.getHistoryDetailsScreen().getRecord().totalMoves == 11);
+        session.render(rt, resources);
+        rt.display();
+
+        // Delete from details screen -> confirmation -> back to empty Game History
+        sendClick(session, session.getHistoryDetailsScreen().getDeleteButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::Confirmation);
+        sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter());
+        CHECK(session.getState() == chess::gui::AppState::GameHistory);
+        CHECK(session.getHistoryScreen().getRecords().empty());
+    }
+}
+
 int main(int /*argc*/, char* argv[])
 {
     const std::filesystem::path exePath =
@@ -894,6 +1038,7 @@ int main(int /*argc*/, char* argv[])
     testGameplayHudAndLayout(resources);
     testDialogsAndStateMachine(resources);
     testPolishAndMultiSizeResponsiveness(resources);
+    testSaveLoadAndHistoryGuiFlows(resources);
 
     if (g_failures > 0)
     {

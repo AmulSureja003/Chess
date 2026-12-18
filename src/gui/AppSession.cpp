@@ -5,13 +5,16 @@
 
 #include <algorithm>
 #include <optional>
-#include <string>
+#include <utility>
+#include <vector>
 
 namespace chess::gui
 {
 
-AppSession::AppSession()
+AppSession::AppSession(storage::FileStorage storage)
     : m_game(Difficulty::Medium)
+    , m_saveManager(storage)
+    , m_historyManager(std::move(storage))
 {
     updateLayout({1024u, 720u});
     m_hud.syncWithGame(m_game);
@@ -28,6 +31,9 @@ void AppSession::updateLayout(sf::Vector2u windowSize)
     m_renderer.updateLayout(windowSize);
     m_hud.updateLayout(m_renderer.getSidebarArea());
     m_mainMenu.updateLayout(windowSize);
+    m_savedGamesScreen.updateLayout(windowSize);
+    m_historyScreen.updateLayout(windowSize);
+    m_historyDetailsScreen.updateLayout(windowSize);
     m_dialog.updateLayout(windowSize);
 }
 
@@ -46,6 +52,15 @@ bool AppSession::handleInputEvent(const input::InputEvent& ev, sf::Vector2f view
     case AppState::MainMenu:
     case AppState::DifficultySelection:
         return handleMenuInput(ev, viewPos);
+    case AppState::SavedGames:
+        handleSavedGamesInput(ev, viewPos);
+        return false;
+    case AppState::GameHistory:
+        handleHistoryInput(ev, viewPos);
+        return false;
+    case AppState::GameHistoryDetails:
+        handleHistoryDetailsInput(ev, viewPos);
+        return false;
     case AppState::Playing:
         handlePlayingInput(ev, viewPos);
         return false;
@@ -61,19 +76,33 @@ void AppSession::render(sf::RenderTarget& target,
                         const resources::ResourceManager& resources) const
 {
     m_renderer.clear(target);
+    const sf::Font* font = resources.getFont("ui_bold");
 
-    if (m_state == AppState::MainMenu ||
-        m_state == AppState::DifficultySelection ||
-        (m_state == AppState::Confirmation &&
-         (m_confirmationReturnState == AppState::MainMenu ||
-          m_confirmationReturnState == AppState::DifficultySelection)))
+    const AppState sceneState =
+        (m_state == AppState::Confirmation) ? m_confirmationReturnState : m_state;
+
+    switch (sceneState)
     {
-        m_mainMenu.render(target, resources.getFont("ui_bold"));
-    }
-    else
-    {
+    case AppState::MainMenu:
+    case AppState::DifficultySelection:
+        m_mainMenu.render(target, font);
+        break;
+    case AppState::SavedGames:
+        m_savedGamesScreen.render(target, font);
+        break;
+    case AppState::GameHistory:
+        m_historyScreen.render(target, font);
+        break;
+    case AppState::GameHistoryDetails:
+        m_historyDetailsScreen.render(target, font);
+        break;
+    case AppState::Playing:
+    case AppState::Promotion:
+    case AppState::GameOver:
+    case AppState::Confirmation:
         m_renderer.render(target, resources, m_game, m_boardController.getVisualState());
         m_hud.render(target, resources, m_game);
+        break;
     }
 
     if (m_dialog.isOpen())
@@ -83,13 +112,30 @@ void AppSession::render(sf::RenderTarget& target,
 
     if (m_transitionAlpha > 0.005f)
     {
-        const auto alpha = static_cast<std::uint8_t>(std::clamp(m_transitionAlpha * 255.f, 0.f, 255.f));
+        const auto alpha =
+            static_cast<std::uint8_t>(std::clamp(m_transitionAlpha * 255.f, 0.f, 255.f));
         sf::RectangleShape fadeOverlay(
             {static_cast<float>(m_windowSize.x), static_cast<float>(m_windowSize.y)});
         fadeOverlay.setPosition({0.f, 0.f});
         fadeOverlay.setFillColor(sf::Color(34, 34, 34, alpha));
         target.draw(fadeOverlay);
     }
+}
+
+bool AppSession::requestWindowClose()
+{
+    if ((m_state == AppState::Playing || m_state == AppState::Promotion) &&
+        !m_game.isGameOver() && m_hasUnsavedProgress)
+    {
+        if (!m_dialog.isOpen() && m_dialog.openUnfinishedExitConfirmation(m_game.canSaveGame()))
+        {
+            m_confirmationReturnState = m_state;
+            m_boardController.setModalDialogOpen(true);
+            m_state = AppState::Confirmation;
+        }
+        return false;
+    }
+    return true;
 }
 
 bool AppSession::requestRestartConfirmation()
@@ -114,7 +160,11 @@ bool AppSession::requestMainMenuConfirmation()
     {
         return false;
     }
-    if (!m_dialog.openMainMenuConfirmation())
+
+    const bool opened = (!m_game.isGameOver() && m_hasUnsavedProgress)
+                            ? m_dialog.openUnfinishedMainMenuConfirmation(m_game.canSaveGame())
+                            : m_dialog.openMainMenuConfirmation();
+    if (!opened)
     {
         return false;
     }
@@ -184,6 +234,11 @@ AppState AppSession::getState() const
     return m_state;
 }
 
+bool AppSession::hasUnsavedProgress() const
+{
+    return m_hasUnsavedProgress;
+}
+
 const Game& AppSession::getGame() const
 {
     return m_game;
@@ -192,6 +247,21 @@ const Game& AppSession::getGame() const
 const MainMenu& AppSession::getMainMenu() const
 {
     return m_mainMenu;
+}
+
+const SavedGamesScreen& AppSession::getSavedGamesScreen() const
+{
+    return m_savedGamesScreen;
+}
+
+const GameHistoryScreen& AppSession::getHistoryScreen() const
+{
+    return m_historyScreen;
+}
+
+const GameHistoryDetailsScreen& AppSession::getHistoryDetailsScreen() const
+{
+    return m_historyDetailsScreen;
 }
 
 const GameplayHud& AppSession::getHud() const
@@ -212,6 +282,16 @@ const Renderer& AppSession::getRenderer() const
 const input::BoardController& AppSession::getBoardController() const
 {
     return m_boardController;
+}
+
+const storage::SaveGameManager& AppSession::getSaveManager() const
+{
+    return m_saveManager;
+}
+
+const storage::GameHistoryManager& AppSession::getHistoryManager() const
+{
+    return m_historyManager;
 }
 
 bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewPos)
@@ -247,6 +327,12 @@ bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewP
         case MenuAction::StartExpert:
             startNewGame(Difficulty::Expert);
             break;
+        case MenuAction::OpenLoadGame:
+            openSavedGamesScreen();
+            break;
+        case MenuAction::OpenGameHistory:
+            openHistoryScreen();
+            break;
         case MenuAction::Exit:
             requestExitConfirmation();
             break;
@@ -272,6 +358,193 @@ bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewP
         break;
     }
     return false;
+}
+
+void AppSession::handleSavedGamesInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    switch (ev.type)
+    {
+    case input::InputEventType::MouseMoved:
+        m_savedGamesScreen.handleMouseMove(viewPos);
+        break;
+    case input::InputEventType::LeftPressed:
+        m_savedGamesScreen.handleLeftPress(viewPos);
+        break;
+    case input::InputEventType::LeftReleased:
+    {
+        const SavedGamesAction action = m_savedGamesScreen.handleLeftRelease(viewPos);
+        switch (action)
+        {
+        case SavedGamesAction::ContinueSelected:
+        {
+            const auto* selected = m_savedGamesScreen.getSelectedSave();
+            if (selected == nullptr)
+            {
+                break;
+            }
+            storage::SavedGameData loaded;
+            std::string error;
+            if (!m_saveManager.loadGame(selected->gameId, loaded, error) ||
+                !m_game.restoreFromSnapshot(loaded.snapshot))
+            {
+                openSavedGamesScreen();
+                openNotification(
+                    "LOAD FAILED",
+                    error.empty() ? "Saved game file could not be restored." : error,
+                    AppState::SavedGames);
+                break;
+            }
+
+            m_boardController.clearSelection();
+            m_boardController.updateCheckIndicator(m_game);
+            m_boardController.setModalDialogOpen(false);
+            m_hud.syncWithGame(m_game);
+            m_hasUnsavedProgress = false;
+            m_lastRecordedGameId.clear();
+            m_transitionAlpha = 0.45f;
+            m_state = AppState::Playing;
+            break;
+        }
+        case SavedGamesAction::DeleteSelected:
+        {
+            const auto* selected = m_savedGamesScreen.getSelectedSave();
+            if (selected != nullptr &&
+                m_dialog.openDeleteSaveConfirmation(selected->savedAt))
+            {
+                m_pendingTargetId = selected->gameId;
+                m_confirmationReturnState = AppState::SavedGames;
+                m_state = AppState::Confirmation;
+            }
+            break;
+        }
+        case SavedGamesAction::MainMenu:
+            returnToMainMenu();
+            break;
+        case SavedGamesAction::None:
+            break;
+        }
+        break;
+    }
+    case input::InputEventType::EscapePressed:
+        if (m_savedGamesScreen.handleEscape())
+        {
+            returnToMainMenu();
+        }
+        break;
+    case input::InputEventType::RightPressed:
+        break;
+    }
+}
+
+void AppSession::handleHistoryInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    switch (ev.type)
+    {
+    case input::InputEventType::MouseMoved:
+        m_historyScreen.handleMouseMove(viewPos);
+        break;
+    case input::InputEventType::LeftPressed:
+        m_historyScreen.handleLeftPress(viewPos);
+        break;
+    case input::InputEventType::LeftReleased:
+    {
+        const HistoryScreenAction action = m_historyScreen.handleLeftRelease(viewPos);
+        switch (action)
+        {
+        case HistoryScreenAction::ViewDetails:
+        {
+            const auto* selected = m_historyScreen.getSelectedRecord();
+            if (selected != nullptr)
+            {
+                m_historyDetailsScreen.setRecord(*selected);
+                m_historyDetailsScreen.updateLayout(m_windowSize);
+                m_transitionAlpha = 0.35f;
+                m_state = AppState::GameHistoryDetails;
+            }
+            break;
+        }
+        case HistoryScreenAction::DeleteSelected:
+        {
+            const auto* selected = m_historyScreen.getSelectedRecord();
+            if (selected != nullptr &&
+                m_dialog.openDeleteHistoryConfirmation(selected->completedAt))
+            {
+                m_pendingTargetId = selected->gameId;
+                m_confirmationReturnState = AppState::GameHistory;
+                m_state = AppState::Confirmation;
+            }
+            break;
+        }
+        case HistoryScreenAction::ClearAll:
+            if (m_dialog.openClearHistoryConfirmation())
+            {
+                m_confirmationReturnState = AppState::GameHistory;
+                m_state = AppState::Confirmation;
+            }
+            break;
+        case HistoryScreenAction::MainMenu:
+            returnToMainMenu();
+            break;
+        case HistoryScreenAction::None:
+            break;
+        }
+        break;
+    }
+    case input::InputEventType::EscapePressed:
+        if (m_historyScreen.handleEscape())
+        {
+            returnToMainMenu();
+        }
+        break;
+    case input::InputEventType::RightPressed:
+        break;
+    }
+}
+
+void AppSession::handleHistoryDetailsInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    switch (ev.type)
+    {
+    case input::InputEventType::MouseMoved:
+        m_historyDetailsScreen.handleMouseMove(viewPos);
+        break;
+    case input::InputEventType::LeftPressed:
+        m_historyDetailsScreen.handleLeftPress(viewPos);
+        break;
+    case input::InputEventType::LeftReleased:
+    {
+        const HistoryDetailsAction action = m_historyDetailsScreen.handleLeftRelease(viewPos);
+        switch (action)
+        {
+        case HistoryDetailsAction::DeleteRecord:
+            if (m_dialog.openDeleteHistoryConfirmation(
+                    m_historyDetailsScreen.getRecord().completedAt))
+            {
+                m_pendingTargetId = m_historyDetailsScreen.getRecord().gameId;
+                m_confirmationReturnState = AppState::GameHistoryDetails;
+                m_state = AppState::Confirmation;
+            }
+            break;
+        case HistoryDetailsAction::BackToHistory:
+            openHistoryScreen();
+            break;
+        case HistoryDetailsAction::MainMenu:
+            returnToMainMenu();
+            break;
+        case HistoryDetailsAction::None:
+            break;
+        }
+        break;
+    }
+    case input::InputEventType::EscapePressed:
+        if (m_historyDetailsScreen.handleEscape())
+        {
+            openHistoryScreen();
+        }
+        break;
+    case input::InputEventType::RightPressed:
+        break;
+    }
 }
 
 void AppSession::handlePlayingInput(const input::InputEvent& ev, sf::Vector2f viewPos)
@@ -301,6 +574,11 @@ void AppSession::handlePlayingInput(const input::InputEvent& ev, sf::Vector2f vi
             requestClaimDrawConfirmation();
             return;
         }
+        if (action == HudAction::SaveGame)
+        {
+            handleSaveAction();
+            return;
+        }
         if (action == HudAction::RestartGame)
         {
             requestRestartConfirmation();
@@ -312,7 +590,14 @@ void AppSession::handlePlayingInput(const input::InputEvent& ev, sf::Vector2f vi
             return;
         }
 
+        const std::size_t movesBefore = m_game.getMoveHistory().size();
+        const bool promoBefore = m_game.hasPendingPromotion();
         m_boardController.handleLeftRelease(viewPos, m_game, m_renderer);
+        if (m_game.getMoveHistory().size() != movesBefore ||
+            m_game.hasPendingPromotion() != promoBefore)
+        {
+            m_hasUnsavedProgress = true;
+        }
         syncPostBoardAction();
         break;
     }
@@ -352,7 +637,6 @@ bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f vie
         return false;
     }
 
-    // Handle Pawn Promotion choices
     if (m_state == AppState::Promotion)
     {
         std::optional<PieceType> promoChoice;
@@ -376,12 +660,14 @@ bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f vie
 
         if (promoChoice.has_value() && m_game.completePromotion(*promoChoice))
         {
+            m_hasUnsavedProgress = true;
             m_dialog.close();
             m_boardController.setModalDialogOpen(false);
             m_boardController.updateCheckIndicator(m_game);
             m_hud.syncWithGame(m_game);
             if (m_game.isGameOver())
             {
+                recordCompletedGameIfNeeded();
                 m_dialog.openGameOver(m_game);
                 m_boardController.setModalDialogOpen(true);
                 m_state = AppState::GameOver;
@@ -394,25 +680,92 @@ bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f vie
         return false;
     }
 
-    // Handle Confirmations and Game Over dialog actions
     switch (result)
     {
     case DialogResult::Cancelled:
+    case DialogResult::Acknowledge:
         m_dialog.close();
+        m_pendingTargetId.clear();
         m_boardController.setModalDialogOpen(false);
         m_state = m_confirmationReturnState;
         break;
     case DialogResult::ConfirmExit:
+    case DialogResult::ConfirmExitWithoutSaving:
         m_dialog.close();
         return true;
-    case DialogResult::ConfirmRestart:
-    case DialogResult::GameOverRestart:
-        restartCurrentGame();
+    case DialogResult::ConfirmSaveAndExit:
+        m_dialog.close();
+        if (saveCurrentMatchWithErrorDialog(m_confirmationReturnState))
+        {
+            m_hasUnsavedProgress = false;
+            return true;
+        }
         break;
+    case DialogResult::ConfirmSaveAndMainMenu:
+        m_dialog.close();
+        if (saveCurrentMatchWithErrorDialog(AppState::Playing))
+        {
+            returnToMainMenu();
+        }
+        break;
+    case DialogResult::ConfirmMainMenuWithoutSaving:
     case DialogResult::ConfirmMainMenu:
     case DialogResult::GameOverMainMenu:
         returnToMainMenu();
         break;
+    case DialogResult::ConfirmRestart:
+    case DialogResult::GameOverRestart:
+        restartCurrentGame();
+        break;
+    case DialogResult::ConfirmDeleteSave:
+    {
+        std::string error;
+        const std::string targetId = m_pendingTargetId;
+        m_pendingTargetId.clear();
+        m_dialog.close();
+        if (!m_saveManager.deleteSavedGame(targetId, error))
+        {
+            openSavedGamesScreen();
+            openNotification("DELETE FAILED", error, AppState::SavedGames);
+        }
+        else
+        {
+            openSavedGamesScreen();
+        }
+        break;
+    }
+    case DialogResult::ConfirmDeleteHistory:
+    {
+        std::string error;
+        const std::string targetId = m_pendingTargetId;
+        m_pendingTargetId.clear();
+        m_dialog.close();
+        if (!m_historyManager.deleteRecord(targetId, error))
+        {
+            openHistoryScreen();
+            openNotification("DELETE FAILED", error, AppState::GameHistory);
+        }
+        else
+        {
+            openHistoryScreen();
+        }
+        break;
+    }
+    case DialogResult::ConfirmClearHistory:
+    {
+        std::string error;
+        m_dialog.close();
+        if (!m_historyManager.clearAllHistory(error))
+        {
+            openHistoryScreen();
+            openNotification("CLEAR FAILED", error, AppState::GameHistory);
+        }
+        else
+        {
+            openHistoryScreen();
+        }
+        break;
+    }
     case DialogResult::ConfirmClaimDraw:
     {
         bool claimed = false;
@@ -428,6 +781,8 @@ bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f vie
         m_hud.syncWithGame(m_game);
         if (claimed && m_game.isGameOver())
         {
+            m_hasUnsavedProgress = false;
+            recordCompletedGameIfNeeded();
             m_dialog.openGameOver(m_game);
             m_boardController.setModalDialogOpen(true);
             m_state = AppState::GameOver;
@@ -446,6 +801,40 @@ bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f vie
     return false;
 }
 
+void AppSession::openSavedGamesScreen()
+{
+    std::vector<storage::SavedGameSummary> saves;
+    std::vector<std::string> warnings;
+    m_saveManager.listSavedGames(saves, warnings);
+    m_savedGamesScreen.setSavedGames(std::move(saves), std::move(warnings));
+    m_savedGamesScreen.updateLayout(m_windowSize);
+    m_transitionAlpha = 0.35f;
+    m_state = AppState::SavedGames;
+}
+
+void AppSession::openHistoryScreen()
+{
+    std::vector<storage::GameHistoryRecord> records;
+    std::vector<std::string> warnings;
+    m_historyManager.listHistory(records, warnings);
+    m_historyScreen.setRecords(std::move(records), std::move(warnings));
+    m_historyScreen.updateLayout(m_windowSize);
+    m_transitionAlpha = 0.35f;
+    m_state = AppState::GameHistory;
+}
+
+void AppSession::openNotification(const std::string& title,
+                                  const std::string& message,
+                                  AppState returnState)
+{
+    m_confirmationReturnState = returnState;
+    m_boardController.setModalDialogOpen(returnState == AppState::Playing);
+    if (m_dialog.openNotification(title, message))
+    {
+        m_state = AppState::Confirmation;
+    }
+}
+
 void AppSession::startNewGame(Difficulty difficulty)
 {
     m_dialog.close();
@@ -454,6 +843,8 @@ void AppSession::startNewGame(Difficulty difficulty)
     m_boardController.updateCheckIndicator(m_game);
     m_boardController.setModalDialogOpen(false);
     m_hud.syncWithGame(m_game);
+    m_hasUnsavedProgress = false;
+    m_lastRecordedGameId.clear();
     m_transitionAlpha = 0.55f;
     m_state = AppState::Playing;
 }
@@ -466,6 +857,8 @@ void AppSession::restartCurrentGame()
     m_boardController.updateCheckIndicator(m_game);
     m_boardController.setModalDialogOpen(false);
     m_hud.syncWithGame(m_game);
+    m_hasUnsavedProgress = false;
+    m_lastRecordedGameId.clear();
     m_transitionAlpha = 0.45f;
     m_state = AppState::Playing;
 }
@@ -473,12 +866,44 @@ void AppSession::restartCurrentGame()
 void AppSession::returnToMainMenu()
 {
     m_dialog.close();
+    m_pendingTargetId.clear();
     m_boardController.clearSelection();
     m_boardController.updateCheckIndicator(m_game);
     m_boardController.setModalDialogOpen(false);
     m_mainMenu.resetToRoot();
+    m_hasUnsavedProgress = false;
     m_transitionAlpha = 0.55f;
     m_state = AppState::MainMenu;
+}
+
+void AppSession::handleSaveAction()
+{
+    if (m_state != AppState::Playing || m_dialog.isOpen())
+    {
+        return;
+    }
+
+    std::string error;
+    if (m_saveManager.saveGame(m_game, error))
+    {
+        m_hasUnsavedProgress = false;
+        openNotification("GAME SAVED", "Match saved successfully.", AppState::Playing);
+    }
+    else
+    {
+        openNotification("SAVE FAILED", error, AppState::Playing);
+    }
+}
+
+bool AppSession::saveCurrentMatchWithErrorDialog(AppState returnState)
+{
+    std::string error;
+    if (m_saveManager.saveGame(m_game, error))
+    {
+        return true;
+    }
+    openNotification("SAVE FAILED", error, returnState);
+    return false;
 }
 
 void AppSession::syncPostBoardAction()
@@ -496,9 +921,38 @@ void AppSession::syncPostBoardAction()
 
     if (m_game.isGameOver())
     {
+        m_hasUnsavedProgress = false;
+        recordCompletedGameIfNeeded();
         m_dialog.openGameOver(m_game);
         m_boardController.setModalDialogOpen(true);
         m_state = AppState::GameOver;
+    }
+}
+
+void AppSession::recordCompletedGameIfNeeded()
+{
+    if (!m_game.isGameOver())
+    {
+        return;
+    }
+
+    const std::string& id = m_game.getGameId();
+    if (id.empty() || id == m_lastRecordedGameId)
+    {
+        return;
+    }
+
+    std::string ignoreError;
+    if (m_saveManager.hasSavedGame(id))
+    {
+        m_saveManager.deleteSavedGame(id, ignoreError);
+    }
+
+    std::string recordError;
+    if (m_historyManager.recordCompletedGame(m_game, recordError) ||
+        m_historyManager.hasRecord(id))
+    {
+        m_lastRecordedGameId = id;
     }
 }
 

@@ -156,8 +156,11 @@ void Application::update(float deltaSeconds)
 {
     if (m_input.isCloseRequested())
     {
-        m_window.close();
-        return;
+        if (m_session.requestWindowClose())
+        {
+            m_window.close();
+            return;
+        }
     }
 
     if (const auto resizedSize = m_input.consumeResize())

@@ -1,0 +1,377 @@
+#include "game/Game.hpp"
+#include "pieces/Piece.hpp"
+#include "storage/FileStorage.hpp"
+#include "storage/GameHistoryManager.hpp"
+#include "storage/GameSerializer.hpp"
+#include "storage/SaveGameManager.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace
+{
+
+int g_failures = 0;
+
+void check(bool condition, const char* expr, int line)
+{
+    if (!condition)
+    {
+        std::cerr << "Storage test failure at line " << line << ": " << expr << '\n';
+        ++g_failures;
+    }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+struct ScopedTempStorage
+{
+    std::filesystem::path root;
+
+    explicit ScopedTempStorage(const std::string& name)
+    {
+        std::error_code ec;
+        root = std::filesystem::temp_directory_path(ec) / ("ChessTest_" + name);
+        std::filesystem::remove_all(root, ec);
+    }
+
+    ~ScopedTempStorage()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+};
+
+chess::Position alg(const char* sq)
+{
+    return *chess::Position::fromAlgebraic(sq);
+}
+
+void testCompleteSaveLoadAndRestartPersistence()
+{
+    ScopedTempStorage temp("save_load_restart");
+    chess::storage::FileStorage storage(temp.root);
+
+    std::string savedId;
+    {
+        chess::Game game(chess::Difficulty::Expert);
+        savedId = game.getGameId();
+
+        // Play moves involving captures, check, and partial castling/en-passant setup:
+        // 1. e4 d5 2. exd5 c6 3. dxc6 Nxc6 4. Bb5+
+        CHECK(game.makeMove(alg("e2"), alg("e4")));
+        CHECK(game.makeMove(alg("d7"), alg("d5")));
+        CHECK(game.makeMove(alg("e4"), alg("d5")));
+        CHECK(game.makeMove(alg("c7"), alg("c6")));
+        CHECK(game.makeMove(alg("d5"), alg("c6")));
+        CHECK(game.makeMove(alg("b8"), alg("c6")));
+        CHECK(game.makeMove(alg("f1"), alg("b5"))); // Check!
+
+        CHECK(game.getDifficulty() == chess::Difficulty::Expert);
+        CHECK(game.getCurrentTurn() == chess::PieceColor::Black);
+        CHECK(game.getStatus() == chess::GameStatus::Check);
+        CHECK(game.getPlayer1().getScore() == 2); // d5 pawn + c6 pawn
+        CHECK(game.getPlayer2().getScore() == 1); // c6 pawn captured
+        CHECK(game.getFullMoveNumber() == 4);
+        CHECK(game.getMoveHistory().size() == 7);
+
+        chess::storage::SaveGameManager saveMgr(storage);
+        std::string err;
+        CHECK(saveMgr.saveGame(game, err));
+        CHECK(err.empty());
+        CHECK(storage.fileExists(storage.getSaveFilePath(savedId)));
+    }
+
+    // Simulate application restart: fresh SaveGameManager and fresh Game object
+    {
+        chess::storage::SaveGameManager reloadedMgr(storage);
+        std::vector<chess::storage::SavedGameSummary> list;
+        std::vector<std::string> warnings;
+        CHECK(reloadedMgr.listSavedGames(list, warnings));
+        CHECK(warnings.empty());
+        CHECK(list.size() == 1);
+        CHECK(list[0].gameId == savedId);
+        CHECK(list[0].difficulty == chess::Difficulty::Expert);
+        CHECK(list[0].currentTurn == chess::PieceColor::Black);
+        CHECK(list[0].whiteScore == 2);
+        CHECK(list[0].blackScore == 1);
+        CHECK(list[0].completedMoves == 7);
+        CHECK(list[0].fullMoveNumber == 4);
+
+        chess::storage::SavedGameData loadedData;
+        std::string err;
+        CHECK(reloadedMgr.loadGame(savedId, loadedData, err));
+
+        chess::Game restoredGame(chess::Difficulty::Easy);
+        CHECK(restoredGame.restoreFromSnapshot(loadedData.snapshot));
+        CHECK(restoredGame.getGameId() == savedId);
+        CHECK(restoredGame.getDifficulty() == chess::Difficulty::Expert);
+        CHECK(restoredGame.getCurrentTurn() == chess::PieceColor::Black);
+        CHECK(restoredGame.getStatus() == chess::GameStatus::Check);
+        CHECK(restoredGame.getPlayer1().getScore() == 2);
+        CHECK(restoredGame.getPlayer2().getScore() == 1);
+        CHECK(restoredGame.getPlayer1().getCapturedPieces().size() == 2);
+        CHECK(restoredGame.getPlayer2().getCapturedPieces().size() == 1);
+        CHECK(restoredGame.getFullMoveNumber() == 4);
+        CHECK(restoredGame.getMoveHistory().size() == 7);
+        CHECK(restoredGame.getBoard().canCastle(chess::PieceColor::White, true));
+        CHECK(restoredGame.getBoard().canCastle(chess::PieceColor::White, false));
+
+        // Continue playing legally after restore (Black blocks check with Qd7 or Bd7)
+        CHECK(restoredGame.makeMove(alg("c8"), alg("d7")));
+        CHECK(restoredGame.getCurrentTurn() == chess::PieceColor::White);
+        CHECK(restoredGame.getStatus() == chess::GameStatus::InProgress);
+        // White can castle kingside immediately!
+        CHECK(restoredGame.makeMove(alg("e1"), alg("g1")));
+        CHECK(restoredGame.getBoard().getPiece(alg("g1"))->getType() == chess::PieceType::King);
+        CHECK(restoredGame.getBoard().getPiece(alg("f1"))->getType() == chess::PieceType::Rook);
+    }
+}
+
+void testSpecialRulesAfterLoading()
+{
+    ScopedTempStorage temp("special_after_load");
+    chess::storage::FileStorage storage(temp.root);
+    chess::storage::SaveGameManager saveMgr(storage);
+
+    // 1. En passant right survives save/load immediately
+    {
+        chess::Game game(chess::Difficulty::Medium);
+        CHECK(game.makeMove(alg("e2"), alg("e4")));
+        CHECK(game.makeMove(alg("a7"), alg("a6")));
+        CHECK(game.makeMove(alg("e4"), alg("e5")));
+        CHECK(game.makeMove(alg("d7"), alg("d5"))); // Sets en passant on d6
+
+        std::string err;
+        CHECK(saveMgr.saveGame(game, err));
+
+        chess::storage::SavedGameData loaded;
+        CHECK(saveMgr.loadGame(game.getGameId(), loaded, err));
+        chess::Game restored;
+        CHECK(restored.restoreFromSnapshot(loaded.snapshot));
+        CHECK(restored.getBoard().getEnPassantTarget() == alg("d6"));
+
+        CHECK(restored.makeMove(alg("e5"), alg("d6"))); // Execute en passant
+        CHECK(restored.getBoard().isEmpty(alg("d5")));
+        CHECK(restored.getPlayer1().getScore() == 1);
+    }
+
+    // 2. Repetition & fifty-move draw detection continue accurately after loading
+    {
+        chess::Game repGame(chess::Difficulty::Medium);
+        // Play Knights back and forth once (position seen twice)
+        CHECK(repGame.makeMove(alg("g1"), alg("f3")));
+        CHECK(repGame.makeMove(alg("g8"), alg("f6")));
+        CHECK(repGame.makeMove(alg("f3"), alg("g1")));
+        CHECK(repGame.makeMove(alg("f6"), alg("g8")));
+        CHECK(repGame.getCurrentPositionCount() == 2);
+        CHECK(!repGame.canClaimThreefoldRepetition());
+
+        std::string err;
+        CHECK(saveMgr.saveGame(repGame, err));
+        chess::storage::SavedGameData loaded;
+        CHECK(saveMgr.loadGame(repGame.getGameId(), loaded, err));
+
+        chess::Game restoredRep;
+        CHECK(restoredRep.restoreFromSnapshot(loaded.snapshot));
+        CHECK(restoredRep.getCurrentPositionCount() == 2);
+        CHECK(restoredRep.getHalfMoveClock() == 4);
+
+        // Repeat once more -> threefold claim becomes eligible!
+        CHECK(restoredRep.makeMove(alg("g1"), alg("f3")));
+        CHECK(restoredRep.makeMove(alg("g8"), alg("f6")));
+        CHECK(restoredRep.makeMove(alg("f3"), alg("g1")));
+        CHECK(restoredRep.makeMove(alg("f6"), alg("g8")));
+        CHECK(restoredRep.getCurrentPositionCount() == 3);
+        CHECK(restoredRep.canClaimThreefoldRepetition());
+        CHECK(restoredRep.claimThreefoldRepetition());
+        CHECK(restoredRep.getDrawReason() == chess::DrawReason::ThreefoldRepetition);
+    }
+
+    // 3. Cannot save pending pawn promotion or finished match
+    {
+        chess::Game promoGame(chess::Difficulty::Medium);
+        const std::pair<const char*, const char*> seq[] = {
+            {"b2", "b4"}, {"a7", "a5"},
+            {"b4", "a5"}, {"b8", "c6"},
+            {"a5", "a6"}, {"c6", "b4"},
+            {"a6", "b7"}, {"b4", "d5"},
+            {"b7", "a8"}
+        };
+        for (const auto& [f, t] : seq)
+        {
+            CHECK(promoGame.makeMove(alg(f), alg(t)));
+        }
+        CHECK(promoGame.hasPendingPromotion());
+        CHECK(!promoGame.canSaveGame());
+
+        std::string err;
+        CHECK(!saveMgr.saveGame(promoGame, err));
+        CHECK(!err.empty());
+    }
+}
+
+void testMultipleSavesDeletionCorruptAndFailedWrites()
+{
+    ScopedTempStorage temp("multi_corrupt_fail");
+    chess::storage::FileStorage storage(temp.root);
+    chess::storage::SaveGameManager saveMgr(storage);
+
+    chess::Game g1(chess::Difficulty::Easy);
+    CHECK(g1.makeMove(alg("e2"), alg("e4")));
+    chess::Game g2(chess::Difficulty::Medium);
+    CHECK(g2.makeMove(alg("d2"), alg("d4")));
+    chess::Game g3(chess::Difficulty::Expert);
+    CHECK(g3.makeMove(alg("c2"), alg("c4")));
+
+    std::string err;
+    CHECK(saveMgr.saveSnapshot(g1.exportSnapshot(), "2026-12-18 10:00:00", err));
+    CHECK(saveMgr.saveSnapshot(g2.exportSnapshot(), "2026-12-18 10:05:00", err));
+    CHECK(saveMgr.saveSnapshot(g3.exportSnapshot(), "2026-12-18 10:10:00", err));
+
+    // Delete one save
+    CHECK(saveMgr.deleteSavedGame(g2.getGameId(), err));
+    CHECK(!saveMgr.hasSavedGame(g2.getGameId()));
+
+    // Write corrupted JSON and incompatible version into saves/
+    {
+        std::ofstream badJson(storage.getSavesDirectory() / "corrupt.json");
+        badJson << "{ not valid json !!!";
+    }
+    {
+        chess::storage::SavedGameData badVer;
+        badVer.formatVersion = 999;
+        badVer.savedAt = "2026-12-18 11:00:00";
+        badVer.snapshot = g1.exportSnapshot();
+        badVer.snapshot.gameId = "future-ver";
+        std::ofstream verFile(storage.getSavesDirectory() / "incompatible.json");
+        verFile << chess::storage::GameSerializer::serializeSavedGame(badVer);
+    }
+
+    // Listing should load valid saves (g3, g1) cleanly and report 2 warnings without crashing
+    std::vector<chess::storage::SavedGameSummary> list;
+    std::vector<std::string> warnings;
+    CHECK(saveMgr.listSavedGames(list, warnings));
+    CHECK(list.size() == 2);
+    CHECK(list[0].gameId == g3.getGameId());
+    CHECK(list[1].gameId == g1.getGameId());
+    CHECK(warnings.size() == 2);
+
+    // Missing save load returns clean error
+    chess::storage::SavedGameData missing;
+    CHECK(!saveMgr.loadGame("non_existent_game_id", missing, err));
+    CHECK(!err.empty());
+
+    // Simulate failed write when destination path is blocked (read-only / directory conflict)
+    // Verify safe atomic helper preserves existing valid save when write fails
+    const std::filesystem::path validPath = storage.getSaveFilePath(g1.getGameId());
+    std::string beforeContent;
+    CHECK(storage.readFile(validPath, beforeContent, err));
+
+    // Keep an existing open stream or directory obstruction test for writeFileSafe
+    const std::filesystem::path blockedPath = storage.getSavesDirectory() / "blocked_target.json";
+    std::filesystem::create_directories(blockedPath);
+    CHECK(!storage.writeFileSafe(blockedPath, "{\"test\":1}", err));
+    CHECK(!err.empty());
+
+    // Ensure valid g1 file stayed completely intact after failed write elsewhere
+    std::string afterContent;
+    CHECK(storage.readFile(validPath, afterContent, err));
+    CHECK(afterContent == beforeContent);
+}
+
+void testGameHistoryRecordingDuplicatesAndDeletion()
+{
+    ScopedTempStorage temp("history");
+    chess::storage::FileStorage storage(temp.root);
+    chess::storage::GameHistoryManager historyMgr(storage);
+
+    // 1. Refuse recording unfinished match
+    {
+        chess::Game active(chess::Difficulty::Easy);
+        CHECK(active.makeMove(alg("e2"), alg("e4")));
+        std::string err;
+        CHECK(!historyMgr.recordCompletedGame(active, err));
+    }
+
+    // 2. Record Checkmate (Fool's Mate)
+    chess::Game checkmateGame(chess::Difficulty::Medium);
+    CHECK(checkmateGame.makeMove(alg("f2"), alg("f3")));
+    CHECK(checkmateGame.makeMove(alg("e7"), alg("e5")));
+    CHECK(checkmateGame.makeMove(alg("g2"), alg("g4")));
+    CHECK(checkmateGame.makeMove(alg("d8"), alg("h4")));
+    CHECK(checkmateGame.getStatus() == chess::GameStatus::Checkmate);
+
+    std::string err;
+    CHECK(historyMgr.recordCompletedGame(checkmateGame, err));
+    // Duplicate prevention in same manager instance
+    CHECK(!historyMgr.recordCompletedGame(checkmateGame, err));
+
+    // Duplicate prevention across restarted manager instance
+    {
+        chess::storage::GameHistoryManager restartedMgr(storage);
+        CHECK(restartedMgr.hasRecord(checkmateGame.getGameId()));
+        CHECK(!restartedMgr.recordCompletedGame(checkmateGame, err));
+    }
+
+    // Verify stored metadata and move history
+    chess::storage::GameHistoryRecord rec;
+    CHECK(historyMgr.getRecord(checkmateGame.getGameId(), rec, err));
+    CHECK(rec.difficulty == chess::Difficulty::Medium);
+    CHECK(rec.outcome == chess::storage::MatchOutcome::BlackWins);
+    CHECK(rec.finalStatus == chess::GameStatus::Checkmate);
+    CHECK(rec.totalMoves == 4);
+    CHECK(rec.moveHistory.size() == 4);
+    CHECK(rec.moveHistory.back().givesCheckmate);
+
+    // Record another match via draw so we have 2 records to test delete + clear
+    chess::Game drawGame(chess::Difficulty::Expert);
+    for (int i = 0; i < 2; ++i)
+    {
+        CHECK(drawGame.makeMove(alg("g1"), alg("f3")));
+        CHECK(drawGame.makeMove(alg("g8"), alg("f6")));
+        CHECK(drawGame.makeMove(alg("f3"), alg("g1")));
+        CHECK(drawGame.makeMove(alg("f6"), alg("g8")));
+    }
+    CHECK(drawGame.claimThreefoldRepetition());
+    CHECK(historyMgr.recordCompletedGame(drawGame, err));
+
+    std::vector<chess::storage::GameHistoryRecord> allRecords;
+    std::vector<std::string> warnings;
+    CHECK(historyMgr.listHistory(allRecords, warnings));
+    CHECK(allRecords.size() == 2);
+
+    // Delete single record
+    CHECK(historyMgr.deleteRecord(checkmateGame.getGameId(), err));
+    CHECK(!historyMgr.hasRecord(checkmateGame.getGameId()));
+    CHECK(historyMgr.listHistory(allRecords, warnings));
+    CHECK(allRecords.size() == 1);
+    CHECK(allRecords[0].gameId == drawGame.getGameId());
+
+    // Clear all history
+    CHECK(historyMgr.clearAllHistory(err));
+    CHECK(historyMgr.listHistory(allRecords, warnings));
+    CHECK(allRecords.empty());
+}
+
+} // namespace
+
+int main()
+{
+    testCompleteSaveLoadAndRestartPersistence();
+    testSpecialRulesAfterLoading();
+    testMultipleSavesDeletionCorruptAndFailedWrites();
+    testGameHistoryRecordingDuplicatesAndDeletion();
+
+    if (g_failures > 0)
+    {
+        return 1;
+    }
+
+    std::cout << "All persistent storage and history tests passed.\n";
+    return 0;
+}

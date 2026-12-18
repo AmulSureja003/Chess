@@ -31,6 +31,13 @@ Testing/
 *.tar.gz
 *.7z
 
+# Runtime persistent user data & atomic write temp files
+saves/
+history/
+ChessGame/
+*.tmp
+*.bak
+
 # IDE, editor, and OS temporary files
 .vs/
 .vscode/

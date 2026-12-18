@@ -62,13 +62,24 @@ target_include_directories(chess_engine PUBLIC
 chess_configure_target(chess_engine FALSE)
 
 # ---------------------------------------------------------------------------
-# SFML 3.x Dependency (pinned release, graphics/window/system only)
+# JSON & SFML 3.x Dependencies (pinned releases, offline/headless storage + UI)
 # ---------------------------------------------------------------------------
+set(JSON_BuildTests OFF CACHE BOOL "Build nlohmann_json unit tests" FORCE)
+set(JSON_Install OFF CACHE BOOL "Install nlohmann_json targets" FORCE)
+
+include(FetchContent)
+FetchContent_Declare(
+    nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG        v3.11.3
+    GIT_SHALLOW    ON
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
 set(SFML_BUILD_AUDIO OFF CACHE BOOL "Build SFML Audio module" FORCE)
 set(SFML_BUILD_NETWORK OFF CACHE BOOL "Build SFML Network module" FORCE)
 
-include(FetchContent)
 FetchContent_Declare(
     SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git
@@ -76,6 +87,21 @@ FetchContent_Declare(
     GIT_SHALLOW    ON
 )
 FetchContent_MakeAvailable(SFML)
+
+# ---------------------------------------------------------------------------
+# Persistent JSON Storage Library (independent of SFML rendering)
+# ---------------------------------------------------------------------------
+add_library(chess_storage STATIC
+    src/storage/FileStorage.cpp
+    src/storage/GameSerializer.cpp
+    src/storage/SaveGameManager.cpp
+    src/storage/GameHistoryManager.cpp
+)
+target_link_libraries(chess_storage PUBLIC
+    chess_engine
+    nlohmann_json::nlohmann_json
+)
+chess_configure_target(chess_storage FALSE)
 
 # ---------------------------------------------------------------------------
 # Graphical Desktop Application Target
@@ -87,14 +113,19 @@ add_executable(ChessGame
     src/input/BoardController.cpp
     src/gui/AppSession.cpp
     src/gui/Button.cpp
+    src/gui/GameHistoryDetailsScreen.cpp
+    src/gui/GameHistoryScreen.cpp
     src/gui/GameplayHud.cpp
     src/gui/MainMenu.cpp
     src/gui/ModalDialog.cpp
     src/gui/Renderer.cpp
+    src/gui/SavedGamesScreen.cpp
+    src/gui/UiHelpers.cpp
     src/gui/Application.cpp
 )
 target_link_libraries(ChessGame PRIVATE
     chess_engine
+    chess_storage
     SFML::Graphics
     SFML::Window
     SFML::System
@@ -133,6 +164,12 @@ install(FILES "${CMAKE_BINARY_DIR}/_deps/freetype-src/docs/FTL.TXT"
     COMPONENT ChessApp
     OPTIONAL
 )
+install(FILES "${CMAKE_BINARY_DIR}/_deps/nlohmann_json-src/LICENSE.MIT"
+    DESTINATION licenses
+    RENAME nlohmann_json-LICENSE.txt
+    COMPONENT ChessApp
+    OPTIONAL
+)
 
 # ---------------------------------------------------------------------------
 # Automated Engine Unit Tests (pure C++17, no graphical window)
@@ -150,6 +187,19 @@ chess_configure_target(chess_tests TRUE)
 add_test(NAME ChessEngineTests COMMAND chess_tests)
 
 # ---------------------------------------------------------------------------
+# Persistent Storage, Serialization & History Tests (headless JSON storage)
+# ---------------------------------------------------------------------------
+add_executable(storage_tests
+    tests/test_storage.cpp
+)
+target_link_libraries(storage_tests PRIVATE
+    chess_storage
+)
+chess_configure_target(storage_tests TRUE)
+
+add_test(NAME StorageTests COMMAND storage_tests)
+
+# ---------------------------------------------------------------------------
 # Graphical Board & Resource Verification Tests (offscreen RenderTexture)
 # ---------------------------------------------------------------------------
 add_executable(gui_board_tests
@@ -159,14 +209,19 @@ add_executable(gui_board_tests
     src/input/BoardController.cpp
     src/gui/AppSession.cpp
     src/gui/Button.cpp
+    src/gui/GameHistoryDetailsScreen.cpp
+    src/gui/GameHistoryScreen.cpp
     src/gui/GameplayHud.cpp
     src/gui/MainMenu.cpp
     src/gui/ModalDialog.cpp
     src/gui/Renderer.cpp
+    src/gui/SavedGamesScreen.cpp
+    src/gui/UiHelpers.cpp
     src/gui/Application.cpp
 )
 target_link_libraries(gui_board_tests PRIVATE
     chess_engine
+    chess_storage
     SFML::Graphics
     SFML::Window
     SFML::System
