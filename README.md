@@ -45,7 +45,7 @@ Players can compete in **Single Player (Player vs. Computer)** against a custom 
 - **Game Modes:**
   - **Single Player:** Human (`White`) vs. Custom C++ Computer Opponent (`Black`).
   - **Local Multiplayer:** Player 1 (`White`) vs. Player 2 (`Black`) on the same computer. *(Online multiplayer is not supported.)*
-- **Difficulty Modes (Single Player):** **Easy**, **Medium**, and **Expert** for Computer AI strength and human legal-move visual hints. *(Selecting **Local Multiplayer** launches directly into 2-player gameplay with standard legal-move hints enabled and no difficulty prompt.)*
+- **Difficulty Modes (Single Player):** **Easy**, **Medium**, and **Expert** for Computer AI strength and human legal-move visual hints. *(Selecting **Local Multiplayer** opens the **Player Names** entry screen and starts 2-player gameplay with standard legal-move hints enabled.)*
 - **Custom C++ Computer Opponent:** Offline search (`Easy` 1-ply + randomized tier sampling, `Medium` Minimax, `Expert` Alpha-Beta Pruning + full positional evaluation) running asynchronously on a background `std::thread`.
 - **Standard Graphical Chessboard:** Neutral grayscale `8x8` chessboard rendered in SFML 3 with `A–H` and `1–8` coordinates, custom anti-aliased PNG piece textures, selection outline, legal move/capture indicators, king-in-check highlight, and resizable aspect-preserving layout (`760x580` minimum, `1024x720` default).
 - **Complete Chess Rules:** Standard piece movement, strict legal move validation, pin and self-check rejection, kingside/queenside castling, en passant, interactive pawn promotion (`Queen`, `Rook`, `Bishop`, `Knight`), check, checkmate, stalemate, threefold/fivefold repetition, fifty-move/seventy-five-move rules, and material-based dead positions.
@@ -89,9 +89,10 @@ Players can compete in **Single Player (Player vs. Computer)** against a custom 
 - After the human completes a legal move (including finishing a pawn promotion), `GameController` spawns an asynchronous search via `ComputerPlayer`. The HUD displays **`Computer is thinking...`**, human clicks/drags on the board are blocked via `BoardController::isBoardBlocked()`, and control returns cleanly once the computer move is validated and applied.
 
 ### Local Multiplayer (`GameMode::Multiplayer`)
-- **Player 1** uses **White** pieces and moves first; **Player 2** uses **Black** pieces.
-- Selecting **Multiplayer** immediately starts the match (no difficulty selection screen is shown, since two human players compete against each other).
-- Standard legal-move highlighting (selected outline + destination dots + capture rings) is enabled for both players, and players alternate turns after valid moves.
+- Selecting **Multiplayer** skips difficulty selection and opens the **Player Names** dialog (`PlayerNameDialog`) for entering **Player 1 Name** (White pieces, moves first) and **Player 2 Name** (Black pieces).
+- Validation rules: both names are required, leading/trailing whitespace is trimmed, spaces within names are allowed, names are capped at `24` characters, and case-insensitive identical names are rejected. **Start Game** enables only when both names are valid.
+- Actual player names appear across gameplay HUD panels, turn indicators, check notifications, winner/loser announcements, Game Over dialogs, Saved Games, and Game History. Restarting or loading preserves both names without re-prompting.
+- Standard legal-move highlighting (selected outline + destination dots + capture rings) is always enabled for both players, and players alternate turns after valid moves.
 - **Online multiplayer is not supported.**
 
 ---
@@ -132,6 +133,7 @@ Difficulty selection applies to **Single Player** mode (`GameRules::isMoveHighli
 
 | Control / UI Element | Mouse / Keyboard Action |
 | :--- | :--- |
+| **Player Name Entry (Multiplayer)** | Click a text box (or press `Tab` / `Up` / `Down`), type up to `24` chars, edit with `Backspace`/`Delete`/`Left`/`Right`/`Home`/`End`, press `Enter` or click **Start Game** (or `Escape` / **Back**) |
 | **Select friendly piece** | Left-click a piece belonging to the active turn (disabled during Computer's turn, pending Promotion, modal dialogs, or Game Over) |
 | **Switch selection** | Left-click a different friendly piece while one is selected |
 | **Move / Capture (Click)** | Left-click a legal destination square or legal capture target |
@@ -175,8 +177,8 @@ All AI logic runs offline in native C++17 (`src/ai/`):
 
 - **Trigger:** Players can click **Save Game** at any point during an active match (`GameState::Playing`), except during an unresolved pawn promotion or after game over.
 - **Unfinished Exit Protection:** Clicking **Main Menu** or closing the window (`X`) when `m_hasUnsavedProgress` is true presents **Save and Exit**, **Exit Without Saving**, and **Cancel**.
-- **Saved Fields (`formatVersion = 2`):** `formatVersion`, `savedAt` timestamp, `gameId`, `gameMode` (`SinglePlayer` / `Multiplayer`), `humanSide`, `computerSide`, `difficulty` *(written only for `SinglePlayer` saves)*, `currentTurn`, `status`, `state`, `drawReason`, `halfMoveClock`, `fullMoveNumber`, `castlingRights`, `enPassantTarget`, `players` (`white`/`black` scores and `captured` arrays), full `pieces` array (`row`, `col`, `type`, `color`, `hasMoved`), `positionCounts` repetition map, and `moveHistory`.
-- **Save Format Versioning:** Supports loading both `formatVersion: 2` saves and legacy `formatVersion: 1` saves (defaulting `gameMode` to `Multiplayer`), as well as older `Multiplayer` save/history files containing obsolete `difficulty` fields (ignored cleanly on load). Incompatible versions, malformed JSON, out-of-bounds squares, or invalid king counts are skipped with non-fatal warnings.
+- **Saved Fields (`formatVersion = 2`):** `formatVersion`, `savedAt` timestamp, `gameId`, `gameMode` (`SinglePlayer` / `Multiplayer`), `humanSide`, `computerSide`, `difficulty` *(written only for `SinglePlayer` saves)*, `currentTurn`, `status`, `state`, `drawReason`, `halfMoveClock`, `fullMoveNumber`, `castlingRights`, `enPassantTarget`, `players` (`white`/`black` custom `name`, `score`, and `captured` arrays), full `pieces` array (`row`, `col`, `type`, `color`, `hasMoved`), `positionCounts` repetition map, and `moveHistory`.
+- **Save Format Versioning:** Supports loading both `formatVersion: 2` saves and legacy `formatVersion: 1` saves (defaulting `gameMode` to `Multiplayer` and missing names to `"Player 1"` / `"Player 2"`), as well as older `Multiplayer` save/history files containing obsolete `difficulty` fields (ignored cleanly on load). Incompatible versions, malformed JSON, out-of-bounds squares, or invalid king counts are skipped with non-fatal warnings.
 - **Resuming AI Turns:** If a Single Player game is saved while `isComputerTurn()` is true, loading it via `GameController::restoreFromSnapshot()` automatically restarts the background AI search without serializing threads or temporary search memory.
 - **Deleting Saves:** Individual saved games can be removed from **Load Game** (`DeleteSaveConfirmation`); completing a saved game also deletes its unfinished save file automatically when moved to Game History.
 
@@ -195,7 +197,7 @@ All AI logic runs offline in native C++17 (`src/ai/`):
 - **Automatic Recording (`AppSession::recordCompletedGameIfNeeded` + `GameHistoryManager`):** Triggers automatically when a match reaches **Checkmate**, **Stalemate**, or a valid **Draw**. Abandoned or unfinished matches are **never** stored as history.
 - **Duplicate Prevention:** `GameHistoryManager` checks both an in-memory `std::unordered_set<std::string>` (`m_recordedIds`) and disk existence (`getHistoryFilePath(gameId)`) before writing.
 - **History Browser & Match Details:**
-  - **Game History** screen displays `gameId`, game mode (`Player vs Computer` or `Player 1 vs Player 2`), difficulty *(for Single Player matches only)*, completion timestamp, winner/draw result, ending reason, scores, and total completed moves.
+  - **Game History** screen displays `gameId`, player names (or `Player vs Computer`), difficulty *(for Single Player matches only)*, completion timestamp, winner name or draw result, ending reason, scores, and total completed moves.
   - **Match Details** screen (`GameHistoryDetailsScreen`) displays full match metadata (including result notation `1-0`, `0-1`, `1/2-1/2`) and paginated FIDE Standard Algebraic Notation move history (`1. e4   f5`).
   - Supports deleting individual records (`DeleteHistoryConfirmation`) and clearing all history after confirmation (`ClearHistoryConfirmation`).
 
@@ -216,7 +218,7 @@ All AI logic runs offline in native C++17 (`src/ai/`):
 
 ## OOP Concepts
 
-- **Classes and Objects:** Domain models (`Board`, `Position`, `Move`, `Player`, `Game`, `GameRules`), AI classes (`BoardEvaluator`, `ChessAI`, `ComputerPlayer`, `GameController`), storage classes (`FileStorage`, `GameSerializer`, `SaveGameManager`, `GameHistoryManager`, `SavedGameData`, `GameHistoryRecord`), and GUI/input classes (`Application`, `AppSession`, `MainMenu`, `SavedGamesScreen`, `GameHistoryScreen`, `GameHistoryDetailsScreen`, `GameplayHud`, `ModalDialog`, `Renderer`, `Button`, `BoardController`, `InputHandler`, `ResourceManager`).
+- **Classes and Objects:** Domain models (`Board`, `Position`, `Move`, `Player`, `Game`, `GameRules`), AI classes (`BoardEvaluator`, `ChessAI`, `ComputerPlayer`, `GameController`), storage classes (`FileStorage`, `GameSerializer`, `SaveGameManager`, `GameHistoryManager`, `SavedGameData`, `GameHistoryRecord`), and GUI/input classes (`Application`, `AppSession`, `MainMenu`, `PlayerNameDialog`, `SavedGamesScreen`, `GameHistoryScreen`, `GameHistoryDetailsScreen`, `GameplayHud`, `ModalDialog`, `Renderer`, `Button`, `BoardController`, `InputHandler`, `ResourceManager`).
 - **Abstraction:** `Piece` (`src/pieces/Piece.hpp`) declares pure virtual methods (`getType()`, `getPointValue()`, `getPseudoLegalDestinations()`, `getAttackSquares()`, `clone()`).
 - **Inheritance & Polymorphism:** `Pawn`, `Knight`, `Bishop`, `Rook`, `Queen`, and `King` derive publicly from `Piece` and override piece-specific movement/attack patterns (`getAttackSquares()` vs. `getPseudoLegalDestinations()` handles pawn captures vs. pushes and prevents infinite castling recursion).
 - **Encapsulation:** Internal board array (`m_grid`), castling flags, player captures/scores, worker thread state (`m_cancelRequested`, `m_resultMutex`), file paths, and UI state transitions are private behind validated public methods.
@@ -267,6 +269,7 @@ flowchart TB
 flowchart TD
     Root["MainMenu\n(Play Game, Load Game, Game History, Exit)"]
     Mode["ModeSelection\n(Single Player, Multiplayer, Back)"]
+    Names["PlayerNameEntry\n(Player 1 Name, Player 2 Name, Start Game, Back)"]
     Diff["DifficultySelection\n(Easy, Medium, Expert, Back)"]
     Load["SavedGames\n(Continue Game, Delete Save, Main Menu)"]
     Hist["GameHistory\n(View Details, Delete Record, Clear All, Main Menu)"]
@@ -278,8 +281,10 @@ flowchart TD
 
     Root -->|"Play Game"| Mode
     Mode -->|"Single Player"| Diff
-    Mode -->|"Multiplayer"| Play
+    Mode -->|"Multiplayer"| Names
     Mode -->|"Back / Esc"| Root
+    Names -->|"Start Game"| Play
+    Names -->|"Back / Esc"| Mode
     Diff -->|"Easy / Medium / Expert"| Play
     Diff -->|"Back / Esc"| Mode
     Root -->|"Load Game"| Load
@@ -392,6 +397,7 @@ Chess/
 │   │   ├── GameplayHud.{hpp,cpp}         # Status card, Player/Computer score cards, sidebar buttons
 │   │   ├── MainMenu.{hpp,cpp}            # Root menu, Mode Selection, Difficulty Selection
 │   │   ├── ModalDialog.{hpp,cpp}         # Promotion, confirmations, notifications, 3-way unfinished exit, Game Over
+│   │   ├── PlayerNameDialog.{hpp,cpp}    # Validated Multiplayer player name entry form & keyboard editing
 │   │   ├── Renderer.{hpp,cpp}            # Responsive board layout, square/piece/highlight/drag rendering
 │   │   ├── SavedGamesScreen.{hpp,cpp}    # Saved match browser with Continue & Delete Save
 │   │   └── UiHelpers.{hpp,cpp}           # Shared screen framing and display label formatting
