@@ -28,7 +28,7 @@ struct GameSnapshot
 {
     std::string gameId;
     GameMode gameMode = GameMode::Multiplayer;
-    Difficulty difficulty = Difficulty::Medium;
+    std::optional<Difficulty> difficulty;
     PieceColor currentTurn = PieceColor::White;
     GameStatus status = GameStatus::InProgress;
     GameState state = GameState::Playing;
@@ -50,10 +50,12 @@ struct GameSnapshot
 class Game
 {
 public:
-    explicit Game(Difficulty difficulty = Difficulty::Medium,
-                  GameMode mode = GameMode::Multiplayer);
+    explicit Game(GameMode mode = GameMode::Multiplayer,
+                  std::optional<Difficulty> difficulty = std::nullopt);
+    explicit Game(Difficulty difficulty, GameMode mode = GameMode::SinglePlayer);
 
-    void startNewGame(Difficulty difficulty, GameMode mode = GameMode::Multiplayer);
+    void startNewGame(GameMode mode, std::optional<Difficulty> difficulty = std::nullopt);
+    void startNewGame(Difficulty difficulty, GameMode mode = GameMode::SinglePlayer);
     void reset();
 
     const Board& getBoard() const;
@@ -65,7 +67,8 @@ public:
     GameMode getGameMode() const;
     bool isSinglePlayer() const;
     bool isComputerTurn() const;
-    Difficulty getDifficulty() const;
+    Difficulty getEffectiveDifficulty() const;
+    std::optional<Difficulty> getDifficulty() const;
     GameStatus getStatus() const;
     GameState getState() const;
     DrawReason getDrawReason() const;
@@ -171,7 +174,7 @@ private:
 
     std::string m_gameId;
     GameMode m_mode = GameMode::Multiplayer;
-    Difficulty m_difficulty = Difficulty::Medium;
+    std::optional<Difficulty> m_difficulty;
     PieceColor m_currentTurn = PieceColor::White;
     GameStatus m_status = GameStatus::InProgress;
     GameState m_state = GameState::Playing;

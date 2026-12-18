@@ -13,10 +13,10 @@ GameController::~GameController()
     stopThinking();
 }
 
-void GameController::startNewGame(Difficulty difficulty, GameMode mode)
+void GameController::startNewGame(GameMode mode, std::optional<Difficulty> difficulty)
 {
     stopThinking();
-    m_game.startNewGame(difficulty, mode);
+    m_game.startNewGame(mode, difficulty);
     triggerComputerMoveIfNeeded();
 }
 
@@ -173,7 +173,7 @@ void GameController::triggerComputerMoveIfNeeded()
         m_computerPlayer.startSearch(
             m_game.getBoard(),
             PieceColor::Black,
-            m_game.getDifficulty(),
+            m_game.getEffectiveDifficulty(),
             m_generationToken);
     }
 }

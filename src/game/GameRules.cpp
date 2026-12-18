@@ -44,9 +44,15 @@ char pieceToChar(const Piece& piece)
 
 } // namespace
 
-bool GameRules::isMoveHighlightingEnabled(Difficulty difficulty) const
+bool GameRules::isMoveHighlightingEnabled(GameMode mode, std::optional<Difficulty> difficulty) const
 {
-    return difficulty == Difficulty::Easy || difficulty == Difficulty::Medium;
+    if (mode == GameMode::Multiplayer)
+    {
+        return true;
+    }
+
+    const Difficulty effective = difficulty.value_or(Difficulty::Medium);
+    return effective == Difficulty::Easy || effective == Difficulty::Medium;
 }
 
 int GameRules::getPiecePointValue(PieceType type) const

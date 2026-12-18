@@ -4,6 +4,7 @@
 #include "engine/ChessTypes.hpp"
 #include "engine/MoveValidator.hpp"
 
+#include <optional>
 #include <string>
 
 namespace chess
@@ -13,7 +14,7 @@ namespace chess
 class GameRules
 {
 public:
-    bool isMoveHighlightingEnabled(Difficulty difficulty) const;
+    bool isMoveHighlightingEnabled(GameMode mode, std::optional<Difficulty> difficulty) const;
     int getPiecePointValue(PieceType type) const;
 
     GameStatus evaluateStatus(const Board& board,

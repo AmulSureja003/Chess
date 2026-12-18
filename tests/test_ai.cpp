@@ -300,7 +300,7 @@ void testAsyncControllerCancellationAndPersistence()
     fastCfg.randomSeed = 11u;
 
     chess::GameController controller(fastCfg);
-    controller.startNewGame(chess::Difficulty::Medium, chess::GameMode::SinglePlayer);
+    controller.startNewGame(chess::GameMode::SinglePlayer, chess::Difficulty::Medium);
 
     // Human (White) plays 1. e4
     CHECK(controller.isHumanInteractionAllowed());
@@ -329,7 +329,7 @@ void testAsyncControllerCancellationAndPersistence()
     CHECK(controller.isHumanInteractionAllowed());
 
     // Test restarting during active Expert background search safely cancels & discards stale move
-    controller.startNewGame(chess::Difficulty::Expert, chess::GameMode::SinglePlayer);
+    controller.startNewGame(chess::GameMode::SinglePlayer, chess::Difficulty::Expert);
     CHECK(controller.tryHumanMove(alg("e2"), alg("e4")));
     CHECK(controller.isComputerThinking());
     controller.restart(); // Cancels + joins worker, resets to move 0 White
@@ -416,7 +416,7 @@ void testControllerStopsAfterGameEndAndExecutesEnPassant()
 
     // 2. Controller does NOT start AI worker when human move ends match in Stalemate
     {
-        controller.startNewGame(chess::Difficulty::Medium, chess::GameMode::SinglePlayer);
+        controller.startNewGame(chess::GameMode::SinglePlayer, chess::Difficulty::Medium);
         chess::GameSnapshot snap = controller.getGame().exportSnapshot();
         snap.currentTurn = chess::PieceColor::White;
         snap.castlingRights = chess::CastlingRights{};
@@ -436,7 +436,7 @@ void testControllerStopsAfterGameEndAndExecutesEnPassant()
 
     // 3. Computer executes forced En Passant capture via async GameController cleanly
     {
-        controller.startNewGame(chess::Difficulty::Easy, chess::GameMode::SinglePlayer);
+        controller.startNewGame(chess::GameMode::SinglePlayer, chess::Difficulty::Easy);
         chess::GameSnapshot snap = controller.getGame().exportSnapshot();
         snap.currentTurn = chess::PieceColor::White;
         snap.castlingRights = chess::CastlingRights{};

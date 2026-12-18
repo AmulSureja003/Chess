@@ -113,22 +113,42 @@ std::string buildMoveNotation(PieceType pieceType,
     return text;
 }
 
+std::optional<Difficulty> normalizeDifficultyForMode(GameMode mode,
+                                                     std::optional<Difficulty> difficulty)
+{
+    if (mode != GameMode::SinglePlayer)
+    {
+        return std::nullopt;
+    }
+    return difficulty.value_or(Difficulty::Medium);
+}
+
 } // namespace
 
-Game::Game(Difficulty difficulty, GameMode mode)
+Game::Game(GameMode mode, std::optional<Difficulty> difficulty)
     : m_whitePlayer(PieceColor::White)
     , m_blackPlayer(PieceColor::Black)
     , m_mode(mode)
-    , m_difficulty(difficulty)
+    , m_difficulty(normalizeDifficultyForMode(mode, difficulty))
 {
+    reset();
+}
+
+Game::Game(Difficulty difficulty, GameMode mode)
+    : Game(mode, difficulty)
+{
+}
+
+void Game::startNewGame(GameMode mode, std::optional<Difficulty> difficulty)
+{
+    m_mode = mode;
+    m_difficulty = normalizeDifficultyForMode(mode, difficulty);
     reset();
 }
 
 void Game::startNewGame(Difficulty difficulty, GameMode mode)
 {
-    m_mode = mode;
-    m_difficulty = difficulty;
-    reset();
+    startNewGame(mode, std::optional<Difficulty>(difficulty));
 }
 
 void Game::reset()
@@ -199,9 +219,14 @@ bool Game::isComputerTurn() const
            !isGameOver();
 }
 
-Difficulty Game::getDifficulty() const
+std::optional<Difficulty> Game::getDifficulty() const
 {
     return m_difficulty;
+}
+
+Difficulty Game::getEffectiveDifficulty() const
+{
+    return m_difficulty.value_or(Difficulty::Medium);
 }
 
 GameStatus Game::getStatus() const
@@ -404,7 +429,7 @@ bool Game::restoreFromSnapshot(const GameSnapshot& snapshot)
     m_blackPlayer.restoreState(snapshot.blackScore, snapshot.blackCaptured);
     m_gameId = snapshot.gameId;
     m_mode = snapshot.gameMode;
-    m_difficulty = snapshot.difficulty;
+    m_difficulty = normalizeDifficultyForMode(snapshot.gameMode, snapshot.difficulty);
     m_currentTurn = snapshot.currentTurn;
     m_status = evaluatedStatus;
     m_state = GameState::Playing;
@@ -437,7 +462,7 @@ std::optional<Position> Game::getPendingPromotionSquare() const
 
 bool Game::isMoveHighlightingEnabled() const
 {
-    return m_rules.isMoveHighlightingEnabled(m_difficulty);
+    return m_rules.isMoveHighlightingEnabled(m_mode, m_difficulty);
 }
 
 std::vector<Position> Game::getLegalDestinations(const Position& from) const
