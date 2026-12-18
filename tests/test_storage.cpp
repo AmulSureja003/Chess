@@ -440,6 +440,53 @@ void testGameHistoryRecordingDuplicatesAndDeletion()
     CHECK(legacyParsed.formatVersion == 1);
     CHECK(legacyParsed.snapshot.gameMode == chess::GameMode::Multiplayer);
     CHECK(!legacyParsed.snapshot.difficulty.has_value());
+    CHECK(legacyParsed.snapshot.player1Name == "Player 1");
+    CHECK(legacyParsed.snapshot.player2Name == "Player 2");
+
+    // Multiplayer save/load & history round-trip with custom player names
+    {
+        ScopedTempStorage namedTemp("mp_names");
+        chess::storage::FileStorage namedStorage(namedTemp.root);
+        chess::storage::SaveGameManager namedSaveMgr(namedStorage);
+        chess::storage::GameHistoryManager namedHistMgr(namedStorage);
+
+        chess::Game mpGame;
+        mpGame.startNewGame(chess::GameMode::Multiplayer,
+                            std::nullopt,
+                            "  Alice Smith ",
+                            "Bob Jones");
+        CHECK(mpGame.makeMove(alg("f2"), alg("f3")));
+        CHECK(mpGame.makeMove(alg("e7"), alg("e5")));
+        CHECK(namedSaveMgr.saveGame(mpGame, err));
+
+        std::vector<chess::storage::SavedGameSummary> summaries;
+        std::vector<std::string> listWarnings;
+        CHECK(namedSaveMgr.listSavedGames(summaries, listWarnings));
+        CHECK(summaries.size() == 1);
+        CHECK(summaries[0].player1Name == "Alice Smith");
+        CHECK(summaries[0].player2Name == "Bob Jones");
+
+        chess::storage::SavedGameData loadedNamed;
+        CHECK(namedSaveMgr.loadGame(mpGame.getGameId(), loadedNamed, err));
+        CHECK(loadedNamed.snapshot.player1Name == "Alice Smith");
+        CHECK(loadedNamed.snapshot.player2Name == "Bob Jones");
+
+        chess::Game restoredNamed;
+        CHECK(restoredNamed.restoreFromSnapshot(loadedNamed.snapshot));
+        CHECK(restoredNamed.getPlayer1().getName() == "Alice Smith");
+        CHECK(restoredNamed.getPlayer2().getName() == "Bob Jones");
+
+        // Finish Fool's Mate -> history stores and preserves both names
+        CHECK(restoredNamed.makeMove(alg("g2"), alg("g4")));
+        CHECK(restoredNamed.makeMove(alg("d8"), alg("h4")));
+        CHECK(namedHistMgr.recordCompletedGame(restoredNamed, err));
+
+        chess::storage::GameHistoryRecord namedRec;
+        CHECK(namedHistMgr.getRecord(restoredNamed.getGameId(), namedRec, err));
+        CHECK(namedRec.player1Name == "Alice Smith");
+        CHECK(namedRec.player2Name == "Bob Jones");
+        CHECK(namedRec.outcome == chess::storage::MatchOutcome::BlackWins);
+    }
 
     // Obsolete formatVersion 2 multiplayer save containing difficulty="Expert" still loads
     // and normalizes difficulty away while keeping multiplayer highlights enabled

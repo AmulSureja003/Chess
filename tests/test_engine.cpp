@@ -1403,7 +1403,7 @@ void testPlayerManagementAndScoring()
 
     // Stress test: 25 repeated match cycles + restarts verify zero state/memory leakage
     {
-        chess::Game game(chess::Difficulty::Expert);
+        chess::Game game(chess::Difficulty::Expert, chess::GameMode::SinglePlayer);
         for (int i = 0; i < 25; ++i)
         {
             CHECK(game.makeMove({6, 4}, {4, 4}));
@@ -1417,6 +1417,44 @@ void testPlayerManagementAndScoring()
             CHECK(game.getCurrentPositionCount() == 1);
             CHECK(game.getDifficulty() == chess::Difficulty::Expert);
         }
+    }
+
+    // Player name normalization, validation, and restart preservation in Multiplayer
+    {
+        CHECK(chess::Player::normalizeName("  Alice   Marie  ") == "Alice   Marie");
+        CHECK(chess::Player::normalizeName("1234567890123456789012345678").size() ==
+              chess::Player::MAX_NAME_LENGTH);
+
+        std::string err;
+        CHECK(!chess::Player::validateMultiplayerNames("", "Bob", err));
+        CHECK(!chess::Player::validateMultiplayerNames("   ", "Bob", err));
+        CHECK(!chess::Player::validateMultiplayerNames("Alice", "alice", err));
+        CHECK(!chess::Player::validateMultiplayerNames("  Alice ", "ALICE  ", err));
+        CHECK(chess::Player::validateMultiplayerNames("  Alice Smith  ", "  Bob Jones ", err));
+
+        chess::Game mpNamed;
+        mpNamed.startNewGame(chess::GameMode::Multiplayer,
+                             std::nullopt,
+                             "  Alice Smith ",
+                             "  Bob Jones  ");
+        CHECK(mpNamed.getPlayer1().getName() == "Alice Smith");
+        CHECK(mpNamed.getPlayer2().getName() == "Bob Jones");
+        CHECK(mpNamed.getPlayerDisplayName(chess::PieceColor::White) == "Alice Smith");
+        CHECK(mpNamed.getPlayerDisplayName(chess::PieceColor::Black) == "Bob Jones");
+
+        CHECK(mpNamed.makeMove({6, 4}, {4, 4}));
+        CHECK(mpNamed.makeMove({1, 3}, {3, 3}));
+        CHECK(mpNamed.makeMove({4, 4}, {3, 3}));
+        CHECK(mpNamed.getPlayer1().getScore() == 1);
+
+        // Restart preserves player names while resetting board, scores, and captures
+        mpNamed.reset();
+        CHECK(mpNamed.getPlayer1().getName() == "Alice Smith");
+        CHECK(mpNamed.getPlayer2().getName() == "Bob Jones");
+        CHECK(mpNamed.getPlayer1().getScore() == 0);
+        CHECK(mpNamed.getPlayer2().getScore() == 0);
+        CHECK(mpNamed.getPlayer1().getCapturedPieces().empty());
+        CHECK(mpNamed.getCurrentTurn() == chess::PieceColor::White);
     }
 }
 
