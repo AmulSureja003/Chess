@@ -45,7 +45,7 @@ Players can compete in **Single Player (Player vs. Computer)** against a custom 
 - **Game Modes:**
   - **Single Player:** Human (`White`) vs. Custom C++ Computer Opponent (`Black`).
   - **Local Multiplayer:** Player 1 (`White`) vs. Player 2 (`Black`) on the same computer. *(Online multiplayer is not supported.)*
-- **Difficulty Modes:** **Easy**, **Medium**, and **Expert** for both Single Player AI search behavior and Multiplayer/Single Player human legal-move visual hints.
+- **Difficulty Modes (Single Player):** **Easy**, **Medium**, and **Expert** for Computer AI strength and human legal-move visual hints. *(Selecting **Local Multiplayer** launches directly into 2-player gameplay with standard legal-move hints enabled and no difficulty prompt.)*
 - **Custom C++ Computer Opponent:** Offline search (`Easy` 1-ply + randomized tier sampling, `Medium` Minimax, `Expert` Alpha-Beta Pruning + full positional evaluation) running asynchronously on a background `std::thread`.
 - **Standard Graphical Chessboard:** Neutral grayscale `8x8` chessboard rendered in SFML 3 with `A–H` and `1–8` coordinates, custom anti-aliased PNG piece textures, selection outline, legal move/capture indicators, king-in-check highlight, and resizable aspect-preserving layout (`760x580` minimum, `1024x720` default).
 - **Complete Chess Rules:** Standard piece movement, strict legal move validation, pin and self-check rejection, kingside/queenside castling, en passant, interactive pawn promotion (`Queen`, `Rook`, `Bishop`, `Knight`), check, checkmate, stalemate, threefold/fivefold repetition, fifty-move/seventy-five-move rules, and material-based dead positions.
@@ -90,14 +90,15 @@ Players can compete in **Single Player (Player vs. Computer)** against a custom 
 
 ### Local Multiplayer (`GameMode::Multiplayer`)
 - **Player 1** uses **White** pieces and moves first; **Player 2** uses **Black** pieces.
-- Both players share the same computer and alternate turns after valid moves.
+- Selecting **Multiplayer** immediately starts the match (no difficulty selection screen is shown, since two human players compete against each other).
+- Standard legal-move highlighting (selected outline + destination dots + capture rings) is enabled for both players, and players alternate turns after valid moves.
 - **Online multiplayer is not supported.**
 
 ---
 
 ## Difficulty Levels
 
-All difficulties enforce identical FIDE/standard chess rules (`GameRules::isMoveHighlightingEnabled()` controls human move hints).
+Difficulty selection applies to **Single Player** mode (`GameRules::isMoveHighlightingEnabled()` controls human move hints). All modes enforce identical FIDE/standard chess rules.
 
 ### Single Player Difficulty Behavior
 
@@ -106,14 +107,6 @@ All difficulties enforce identical FIDE/standard chess rules (`GameRules::isMove
 | **Easy** | 1-ply capture-aware evaluation + immediate checkmate check + randomized candidate tier sampling (`ChessAI::selectEasyMove`) | 1 ply | Enabled (selected outline + destination dots + capture rings) |
 | **Medium** | Iterative Minimax with MVV-LVA move ordering & basic positional evaluation (`ChessAI::selectMediumMove`) | 2–3 plies (up to `1500 ms`) | Enabled (selected outline + destination dots + capture rings) |
 | **Expert** | Iterative deepening Alpha-Beta Pruning (`alphaBeta`) with PV + MVV-LVA move ordering, king safety, mobility, & pawn structure (`ChessAI::selectExpertMove`) | 4–5 plies adaptive (`2500 ms` cap; 5 plies when `<= 14` pieces remain) | Disabled (selected square outline only) |
-
-### Local Multiplayer Difficulty Behavior
-
-| Difficulty | Human Legal Move / Capture Hints | Chess Rules |
-| :--- | :--- | :--- |
-| **Easy** | Selected piece outline + legal destination dots + legal capture rings | Standard |
-| **Medium** | Selected piece outline + legal destination dots + legal capture rings | Standard |
-| **Expert** | Selected piece outline only (legal destination and capture hints hidden) | Standard |
 
 ---
 
@@ -284,7 +277,8 @@ flowchart TD
     Over["GameOver\n(Restart Game, Main Menu)"]
 
     Root -->|"Play Game"| Mode
-    Mode -->|"Single Player / Multiplayer"| Diff
+    Mode -->|"Single Player"| Diff
+    Mode -->|"Multiplayer"| Play
     Mode -->|"Back / Esc"| Root
     Diff -->|"Easy / Medium / Expert"| Play
     Diff -->|"Back / Esc"| Mode

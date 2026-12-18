@@ -360,18 +360,18 @@ void testButtonAndMainMenu(const chess::resources::ResourceManager& resources)
     CHECK(menu.getCurrentView() == chess::gui::MenuView::Root);
     CHECK(clickBtn(menu, menu.getExitButton()) == chess::gui::MenuAction::Exit);
 
-    // Test ModeSelect -> SinglePlayer -> Back -> Multiplayer -> Easy/Medium/Expert
+    // Test ModeSelect -> SinglePlayer -> Easy/Medium/Expert -> Back -> Multiplayer (direct start)
     CHECK(clickBtn(menu, menu.getPlayButton()) == chess::gui::MenuAction::None);
     CHECK(clickBtn(menu, menu.getSinglePlayerButton()) == chess::gui::MenuAction::None);
     CHECK(menu.getCurrentView() == chess::gui::MenuView::DifficultySelect);
     CHECK(menu.getSelectedMode() == chess::GameMode::SinglePlayer);
-    CHECK(clickBtn(menu, menu.getDifficultyBackButton()) == chess::gui::MenuAction::None);
-    CHECK(menu.getCurrentView() == chess::gui::MenuView::ModeSelect);
-    CHECK(clickBtn(menu, menu.getMultiplayerButton()) == chess::gui::MenuAction::None);
-    CHECK(menu.getSelectedMode() == chess::GameMode::Multiplayer);
     CHECK(clickBtn(menu, menu.getEasyButton()) == chess::gui::MenuAction::StartEasy);
     CHECK(clickBtn(menu, menu.getMediumButton()) == chess::gui::MenuAction::StartMedium);
     CHECK(clickBtn(menu, menu.getExpertButton()) == chess::gui::MenuAction::StartExpert);
+    CHECK(clickBtn(menu, menu.getDifficultyBackButton()) == chess::gui::MenuAction::None);
+    CHECK(menu.getCurrentView() == chess::gui::MenuView::ModeSelect);
+    CHECK(clickBtn(menu, menu.getMultiplayerButton()) == chess::gui::MenuAction::StartMultiplayer);
+    CHECK(menu.getSelectedMode() == chess::GameMode::Multiplayer);
 
     // Offscreen render check for both Root and DifficultySelect
     sf::RenderTexture rt({1024u, 720u});
@@ -626,16 +626,14 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     sendClick(session, session.getMainMenu().getExitButton().getBounds().getCenter());
     CHECK(sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter())); // Confirm Exit
 
-    // 2. MainMenu -> ModeSelection -> DifficultySelection -> Playing (Expert) & Restart Confirmation
+    // 2. MainMenu -> ModeSelection -> Multiplayer (skips DifficultySelection) & Restart Confirmation
     chess::gui::AppSession session2(chess::storage::FileStorage(tempStore.root));
     session2.updateLayout({1024u, 720u});
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::ModeSelection);
     sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
-    CHECK(session2.getState() == chess::gui::AppState::DifficultySelection);
-    sendClick(session2, session2.getMainMenu().getExpertButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::Playing);
-    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Expert);
+    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Easy);
     CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
 
     // Play captures and king/rook moves, then arm a board selection
@@ -664,7 +662,8 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     sendClick(session2, session2.getHud().getRestartButton().getBounds().getCenter());
     sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter()); // Confirm Restart
     CHECK(session2.getState() == chess::gui::AppState::Playing);
-    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Expert);
+    CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
+    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Easy);
     CHECK(session2.getGame().getCurrentTurn() == chess::PieceColor::White);
     CHECK(session2.getGame().getPlayer1().getScore() == 0);
     CHECK(session2.getGame().getPlayer2().getScore() == 0);
@@ -1035,6 +1034,14 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         CHECK(spSession.getGame().getMoveHistory().size() == 2);
         spSession.render(rt, resources);
         rt.display();
+
+        // Confirm Restart preserves Single Player Expert difficulty
+        sendClick(spSession, spSession.getHud().getRestartButton().getBounds().getCenter());
+        CHECK(spSession.getState() == chess::gui::AppState::Confirmation);
+        sendClick(spSession, spSession.getDialog().getPrimaryButton().getBounds().getCenter());
+        CHECK(spSession.getState() == chess::gui::AppState::Playing);
+        CHECK(spSession.getGame().isSinglePlayer());
+        CHECK(spSession.getGame().getDifficulty() == chess::Difficulty::Expert);
     }
 }
 
