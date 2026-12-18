@@ -180,7 +180,7 @@ void testMouseAndKeyboardInteractions(const chess::resources::ResourceManager& r
     chess::gui::Renderer renderer;
     renderer.updateLayout({1024u, 720u});
 
-    chess::Game game(chess::Difficulty::Medium);
+    chess::Game game(chess::GameMode::Multiplayer);
     chess::input::BoardController controller;
 
     // 1. Left-click select, switch friendly piece, right-click cancel, Escape cancel
@@ -1072,7 +1072,7 @@ int main(int /*argc*/, char* argv[])
     // Offscreen board render verification
     renderer.updateLayout({1024u, 720u});
     sf::RenderTexture renderTarget({1024u, 720u});
-    chess::Game game(chess::Difficulty::Medium);
+    chess::Game game(chess::GameMode::Multiplayer);
 
     renderer.clear(renderTarget);
     renderer.render(renderTarget, resources, game);
