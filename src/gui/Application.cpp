@@ -1,6 +1,5 @@
 #include "gui/Application.hpp"
 
-#include <SFML/Config.hpp>
 #include <SFML/Graphics/View.hpp>
 #include <SFML/System/Clock.hpp>
 #include <SFML/System/Sleep.hpp>
@@ -11,9 +10,9 @@
 
 #include <algorithm>
 #include <array>
-#include <iostream>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace chess::gui
 {
@@ -116,10 +115,6 @@ std::filesystem::path Application::resolveAssetsDirectory(
 
 int Application::run()
 {
-    std::cout << "C++ Standard: " << __cplusplus << '\n';
-    std::cout << "SFML Version: " << SFML_VERSION_MAJOR << '.'
-              << SFML_VERSION_MINOR << '.' << SFML_VERSION_PATCH << '\n';
-
     sf::Clock frameClock;
 
     while (m_window.isOpen())

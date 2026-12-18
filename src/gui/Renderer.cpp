@@ -35,30 +35,6 @@ const sf::Color LEGAL_CAPTURE_RING_COLOR(34, 34, 34, 195);
 const sf::Color DRAG_SHADOW_TINT(0, 0, 0, 75);
 const sf::Color COORDINATE_TEXT_COLOR(204, 204, 204);
 
-void drawScaledPieceSprite(sf::RenderTarget& target,
-                           const sf::Texture& texture,
-                           sf::Vector2f centerPos,
-                           float targetSize,
-                           sf::Color tint = sf::Color::White)
-{
-    const sf::Vector2u texSize = texture.getSize();
-    if (texSize.x == 0 || texSize.y == 0)
-    {
-        return;
-    }
-
-    sf::Sprite sprite(texture);
-    const float maxDim = static_cast<float>(std::max(texSize.x, texSize.y));
-    const float scale = targetSize / maxDim;
-
-    sprite.setOrigin({static_cast<float>(texSize.x) * 0.5f,
-                      static_cast<float>(texSize.y) * 0.5f});
-    sprite.setScale({scale, scale});
-    sprite.setPosition(centerPos);
-    sprite.setColor(tint);
-    target.draw(sprite);
-}
-
 } // namespace
 
 void Renderer::updateLayout(sf::Vector2u windowSize)
@@ -183,6 +159,30 @@ std::string Renderer::getTextureKey(PieceType type, PieceColor color)
         break;
     }
     return key;
+}
+
+void Renderer::drawScaledTexture(sf::RenderTarget& target,
+                                 const sf::Texture& texture,
+                                 sf::Vector2f centerPos,
+                                 float targetSize,
+                                 sf::Color tint)
+{
+    const sf::Vector2u texSize = texture.getSize();
+    if (texSize.x == 0 || texSize.y == 0)
+    {
+        return;
+    }
+
+    sf::Sprite sprite(texture);
+    const float maxDim = static_cast<float>(std::max(texSize.x, texSize.y));
+    const float scale = targetSize / maxDim;
+
+    sprite.setOrigin({static_cast<float>(texSize.x) * 0.5f,
+                      static_cast<float>(texSize.y) * 0.5f});
+    sprite.setScale({scale, scale});
+    sprite.setPosition(centerPos);
+    sprite.setColor(tint);
+    target.draw(sprite);
 }
 
 std::optional<Position> Renderer::pixelToBoard(sf::Vector2f viewPos) const
@@ -396,7 +396,7 @@ void Renderer::drawPieces(sf::RenderTarget& target,
                 continue;
             }
 
-            drawScaledPieceSprite(target, *texture, boardToPixelCenter({row, col}), targetPieceSize);
+            drawScaledTexture(target, *texture, boardToPixelCenter({row, col}), targetPieceSize);
         }
     }
 }
@@ -427,9 +427,9 @@ void Renderer::drawDraggedPiece(sf::RenderTarget& target,
     // Soft drop shadow beneath lifted piece for smooth tactile drag feedback
     const float liftedSize = m_squareSize * 0.92f;
     const sf::Vector2f shadowOffset(m_squareSize * 0.05f, m_squareSize * 0.07f);
-    drawScaledPieceSprite(
+    drawScaledTexture(
         target, *texture, visualState.dragCursorPos + shadowOffset, liftedSize, DRAG_SHADOW_TINT);
-    drawScaledPieceSprite(target, *texture, visualState.dragCursorPos, liftedSize);
+    drawScaledTexture(target, *texture, visualState.dragCursorPos, liftedSize);
 }
 
 } // namespace chess::gui

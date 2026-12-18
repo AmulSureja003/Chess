@@ -1,5 +1,4 @@
 #include "pieces/Bishop.hpp"
-#include "engine/Board.hpp"
 
 namespace chess
 {
@@ -36,6 +35,7 @@ std::vector<Position> Bishop::getPseudoLegalDestinations(const Position& from,
                                                          const Board& board) const
 {
     std::vector<Position> moves;
+    moves.reserve(13);
     collectSlidingMoves(from, board, bishopDirections(), false, moves);
     return moves;
 }
@@ -43,6 +43,7 @@ std::vector<Position> Bishop::getPseudoLegalDestinations(const Position& from,
 std::vector<Position> Bishop::getAttackSquares(const Position& from, const Board& board) const
 {
     std::vector<Position> attacks;
+    attacks.reserve(13);
     collectSlidingMoves(from, board, bishopDirections(), true, attacks);
     return attacks;
 }

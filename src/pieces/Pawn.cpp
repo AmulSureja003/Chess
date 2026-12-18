@@ -27,6 +27,7 @@ std::vector<Position> Pawn::getPseudoLegalDestinations(const Position& from,
     {
         return moves;
     }
+    moves.reserve(4);
 
     const int direction = (getColor() == PieceColor::White) ? -1 : 1;
     const int startRow = (getColor() == PieceColor::White) ? 6 : 1;
@@ -86,6 +87,7 @@ std::vector<Position> Pawn::getAttackSquares(const Position& from, const Board& 
     {
         return attacks;
     }
+    attacks.reserve(2);
 
     const int direction = (getColor() == PieceColor::White) ? -1 : 1;
     for (int dCol : {-1, 1})

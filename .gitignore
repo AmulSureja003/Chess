@@ -1,5 +1,7 @@
-# Build artifacts
+# Build artifacts, distribution packages, and tool caches
+/.cache/
 /build/
+/dist/
 /out/
 cmake-build-*/
 CMakeFiles/

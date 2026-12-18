@@ -3,7 +3,6 @@
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RectangleShape.hpp>
-#include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Text.hpp>
 
 #include <algorithm>
@@ -447,19 +446,12 @@ void ModalDialog::render(sf::RenderTarget& target,
                 Renderer::getTextureKey(PROMOTION_CHOICES[i], m_promotionColor);
             if (const sf::Texture* tex = resources.getTexture(texKey))
             {
-                const sf::Vector2u texSize = tex->getSize();
-                if (texSize.x > 0 && texSize.y > 0)
-                {
-                    sf::Sprite icon(*tex);
-                    const float targetIcon = std::min(btnBounds.size.x, btnBounds.size.y) * 0.58f;
-                    const float scale = targetIcon / static_cast<float>(std::max(texSize.x, texSize.y));
-                    icon.setOrigin({static_cast<float>(texSize.x) * 0.5f,
-                                    static_cast<float>(texSize.y) * 0.5f});
-                    icon.setScale({scale, scale});
-                    icon.setPosition({btnBounds.getCenter().x,
-                                      btnBounds.position.y + btnBounds.size.y * 0.40f});
-                    target.draw(icon);
-                }
+                const float targetIcon = std::min(btnBounds.size.x, btnBounds.size.y) * 0.58f;
+                Renderer::drawScaledTexture(
+                    target,
+                    *tex,
+                    {btnBounds.getCenter().x, btnBounds.position.y + btnBounds.size.y * 0.40f},
+                    targetIcon);
             }
 
             if (font != nullptr)

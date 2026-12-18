@@ -5,9 +5,11 @@
 #include "game/Game.hpp"
 #include "resources/ResourceManager.hpp"
 
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
 
 #include <optional>
@@ -42,6 +44,11 @@ public:
     void display(sf::RenderWindow& window) const;
 
     static std::string getTextureKey(PieceType type, PieceColor color);
+    static void drawScaledTexture(sf::RenderTarget& target,
+                                  const sf::Texture& texture,
+                                  sf::Vector2f centerPos,
+                                  float targetSize,
+                                  sf::Color tint = sf::Color::White);
 
     std::optional<Position> pixelToBoard(sf::Vector2f viewPos) const;
     sf::Vector2f boardToPixelCenter(const Position& pos) const;

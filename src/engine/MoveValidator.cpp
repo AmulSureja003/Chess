@@ -132,6 +132,7 @@ std::vector<Move> MoveValidator::getLegalMoves(const Board& board, const Positio
     const PieceType type = piece->getType();
     const std::optional<Position> epTarget = board.getEnPassantTarget();
     const std::vector<Position> candidates = piece->getPseudoLegalDestinations(from, board);
+    legalMoves.reserve(candidates.size());
 
     for (const Position& to : candidates)
     {
@@ -226,6 +227,7 @@ std::vector<Move> MoveValidator::getLegalMoves(const Board& board, const Positio
 std::vector<Move> MoveValidator::getAllLegalMoves(const Board& board, PieceColor color) const
 {
     std::vector<Move> allMoves;
+    allMoves.reserve(48);
     for (int row = 0; row < BOARD_SIZE; ++row)
     {
         for (int col = 0; col < BOARD_SIZE; ++col)

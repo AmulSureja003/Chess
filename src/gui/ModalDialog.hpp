@@ -10,7 +10,6 @@
 #include <SFML/System/Vector2.hpp>
 
 #include <array>
-#include <optional>
 #include <string>
 
 namespace chess::gui

@@ -1,5 +1,4 @@
 #include "pieces/Knight.hpp"
-#include "engine/Board.hpp"
 
 namespace chess
 {
@@ -37,6 +36,7 @@ std::vector<Position> Knight::getPseudoLegalDestinations(const Position& from,
                                                          const Board& board) const
 {
     std::vector<Position> moves;
+    moves.reserve(8);
     collectOffsetMoves(from, board, knightOffsets(), false, moves);
     return moves;
 }
@@ -44,6 +44,7 @@ std::vector<Position> Knight::getPseudoLegalDestinations(const Position& from,
 std::vector<Position> Knight::getAttackSquares(const Position& from, const Board& board) const
 {
     std::vector<Position> attacks;
+    attacks.reserve(8);
     collectOffsetMoves(from, board, knightOffsets(), true, attacks);
     return attacks;
 }

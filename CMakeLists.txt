@@ -98,6 +98,11 @@ target_link_libraries(ChessGame PRIVATE
     SFML::Graphics
     SFML::Window
     SFML::System
+    $<$<PLATFORM_ID:Windows>:SFML::Main>
+)
+set_target_properties(ChessGame PROPERTIES
+    OUTPUT_NAME "Chess"
+    WIN32_EXECUTABLE TRUE
 )
 chess_configure_target(ChessGame TRUE)
 
@@ -105,6 +110,28 @@ add_custom_command(TARGET ChessGame POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:ChessGame>/assets"
+)
+
+install(TARGETS ChessGame
+    RUNTIME DESTINATION .
+    CONFIGURATIONS Release
+    COMPONENT ChessApp
+)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    DESTINATION .
+    COMPONENT ChessApp
+)
+install(FILES "${CMAKE_BINARY_DIR}/_deps/sfml-src/license.md"
+    DESTINATION licenses
+    RENAME SFML-LICENSE.txt
+    COMPONENT ChessApp
+    OPTIONAL
+)
+install(FILES "${CMAKE_BINARY_DIR}/_deps/freetype-src/docs/FTL.TXT"
+    DESTINATION licenses
+    RENAME FreeType-FTL.txt
+    COMPONENT ChessApp
+    OPTIONAL
 )
 
 # ---------------------------------------------------------------------------

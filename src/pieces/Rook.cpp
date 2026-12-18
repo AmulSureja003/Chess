@@ -1,5 +1,4 @@
 #include "pieces/Rook.hpp"
-#include "engine/Board.hpp"
 
 namespace chess
 {
@@ -36,6 +35,7 @@ std::vector<Position> Rook::getPseudoLegalDestinations(const Position& from,
                                                        const Board& board) const
 {
     std::vector<Position> moves;
+    moves.reserve(14);
     collectSlidingMoves(from, board, rookDirections(), false, moves);
     return moves;
 }
@@ -43,6 +43,7 @@ std::vector<Position> Rook::getPseudoLegalDestinations(const Position& from,
 std::vector<Position> Rook::getAttackSquares(const Position& from, const Board& board) const
 {
     std::vector<Position> attacks;
+    attacks.reserve(14);
     collectSlidingMoves(from, board, rookDirections(), true, attacks);
     return attacks;
 }

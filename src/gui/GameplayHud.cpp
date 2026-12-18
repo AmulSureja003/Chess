@@ -4,7 +4,6 @@
 #include <SFML/Graphics/CircleShape.hpp>
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RectangleShape.hpp>
-#include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Text.hpp>
 
 #include <algorithm>
@@ -380,26 +379,10 @@ void GameplayHud::drawPlayerCard(sf::RenderTarget& target,
         }
 
         const std::string key = Renderer::getTextureKey(captured[i], capturedColor);
-        const sf::Texture* tex = resources.getTexture(key);
-        if (tex == nullptr)
+        if (const sf::Texture* tex = resources.getTexture(key))
         {
-            continue;
+            Renderer::drawScaledTexture(target, *tex, {cx, cy}, iconSize);
         }
-
-        const sf::Vector2u texSize = tex->getSize();
-        if (texSize.x == 0 || texSize.y == 0)
-        {
-            continue;
-        }
-
-        sf::Sprite icon(*tex);
-        const float maxDim = static_cast<float>(std::max(texSize.x, texSize.y));
-        const float scale = iconSize / maxDim;
-        icon.setOrigin({static_cast<float>(texSize.x) * 0.5f,
-                        static_cast<float>(texSize.y) * 0.5f});
-        icon.setScale({scale, scale});
-        icon.setPosition({cx, cy});
-        target.draw(icon);
     }
 }
 

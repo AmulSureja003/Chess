@@ -1,5 +1,4 @@
 #include "pieces/Queen.hpp"
-#include "engine/Board.hpp"
 
 namespace chess
 {
@@ -37,6 +36,7 @@ std::vector<Position> Queen::getPseudoLegalDestinations(const Position& from,
                                                         const Board& board) const
 {
     std::vector<Position> moves;
+    moves.reserve(27);
     collectSlidingMoves(from, board, queenDirections(), false, moves);
     return moves;
 }
@@ -44,6 +44,7 @@ std::vector<Position> Queen::getPseudoLegalDestinations(const Position& from,
 std::vector<Position> Queen::getAttackSquares(const Position& from, const Board& board) const
 {
     std::vector<Position> attacks;
+    attacks.reserve(27);
     collectSlidingMoves(from, board, queenDirections(), true, attacks);
     return attacks;
 }
