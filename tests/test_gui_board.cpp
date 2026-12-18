@@ -5,6 +5,7 @@
 #include "gui/GameplayHud.hpp"
 #include "gui/MainMenu.hpp"
 #include "gui/ModalDialog.hpp"
+#include "gui/PlayerNameDialog.hpp"
 #include "gui/Renderer.hpp"
 #include "input/BoardController.hpp"
 #include "input/InputHandler.hpp"
@@ -596,6 +597,111 @@ bool sendClick(chess::gui::AppSession& session, sf::Vector2f viewPos)
     return session.handleInputEvent({chess::input::InputEventType::LeftReleased, pt}, viewPos);
 }
 
+void enterMultiplayerNames(chess::gui::AppSession& session,
+                           const std::string& p1Name,
+                           const std::string& p2Name)
+{
+    CHECK(session.getState() == chess::gui::AppState::PlayerNameEntry);
+    sendClick(session, session.getPlayerNameDialog().getPlayer1FieldBounds().getCenter());
+    for (char ch : p1Name)
+    {
+        chess::input::InputEvent ev{chess::input::InputEventType::TextEntered, {0, 0}};
+        ev.textChar = ch;
+        session.handleInputEvent(ev, {0.f, 0.f});
+    }
+    session.handleInputEvent({chess::input::InputEventType::TabPressed, {0, 0}}, {0.f, 0.f});
+    for (char ch : p2Name)
+    {
+        chess::input::InputEvent ev{chess::input::InputEventType::TextEntered, {0, 0}};
+        ev.textChar = ch;
+        session.handleInputEvent(ev, {0.f, 0.f});
+    }
+    CHECK(session.getPlayerNameDialog().areNamesValid());
+    sendClick(session, session.getPlayerNameDialog().getStartButton().getBounds().getCenter());
+}
+
+void testPlayerNameDialogValidationAndEditing(const chess::resources::ResourceManager& resources)
+{
+    chess::gui::PlayerNameDialog dlg;
+    dlg.updateLayout({1024u, 720u});
+
+    // Initially empty -> disabled Start Game
+    CHECK(!dlg.areNamesValid());
+    CHECK(!dlg.getStartButton().isEnabled());
+    CHECK(dlg.getFocusedFieldIndex() == 0);
+
+    auto typeStr = [&](const std::string& text)
+    {
+        for (char c : text)
+        {
+            chess::input::InputEvent ev{chess::input::InputEventType::TextEntered, {0, 0}};
+            ev.textChar = c;
+            dlg.handleInputEvent(ev, {0.f, 0.f});
+        }
+    };
+
+    // Whitespace-only is rejected; Start stays disabled
+    typeStr("   ");
+    CHECK(!dlg.areNamesValid());
+    CHECK(!dlg.getStartButton().isEnabled());
+
+    // Backspace clears buffer cleanly
+    for (int i = 0; i < 3; ++i)
+    {
+        dlg.handleInputEvent({chess::input::InputEventType::BackspacePressed, {0, 0}}, {0.f, 0.f});
+    }
+    CHECK(dlg.getRawPlayer1Text().empty());
+
+    // Typing + Left arrow + Delete + Home/End + internal spaces + trimming
+    typeStr("  AlXice ");
+    dlg.handleInputEvent({chess::input::InputEventType::HomePressed, {0, 0}}, {0.f, 0.f});
+    dlg.handleInputEvent({chess::input::InputEventType::RightArrowPressed, {0, 0}}, {0.f, 0.f});
+    dlg.handleInputEvent({chess::input::InputEventType::RightArrowPressed, {0, 0}}, {0.f, 0.f});
+    dlg.handleInputEvent({chess::input::InputEventType::RightArrowPressed, {0, 0}}, {0.f, 0.f});
+    dlg.handleInputEvent({chess::input::InputEventType::RightArrowPressed, {0, 0}}, {0.f, 0.f});
+    dlg.handleInputEvent({chess::input::InputEventType::DeletePressed, {0, 0}}, {0.f, 0.f}); // deletes 'X' -> "  Alice "
+    dlg.handleInputEvent({chess::input::InputEventType::EndPressed, {0, 0}}, {0.f, 0.f});
+    CHECK(dlg.getPlayer1Name() == "Alice");
+
+    // Identical name (ignoring case) in Player 2 is rejected
+    dlg.handleInputEvent({chess::input::InputEventType::TabPressed, {0, 0}}, {0.f, 0.f});
+    CHECK(dlg.getFocusedFieldIndex() == 1);
+    typeStr("alice");
+    CHECK(!dlg.areNamesValid());
+    CHECK(!dlg.getStartButton().isEnabled());
+    CHECK(!dlg.getValidationError().empty());
+
+    // Switch back cleanly with click or replace with different valid name (with spaces, capped at 24)
+    for (int i = 0; i < 5; ++i)
+    {
+        dlg.handleInputEvent({chess::input::InputEventType::BackspacePressed, {0, 0}}, {0.f, 0.f});
+    }
+    typeStr("Bob Van Der Berg");
+    CHECK(dlg.areNamesValid());
+    CHECK(dlg.getStartButton().isEnabled());
+    CHECK(dlg.getPlayer2Name() == "Bob Van Der Berg");
+
+    // Exceeding 24 chars is prevented
+    typeStr("01234567890123456789");
+    CHECK(dlg.getRawPlayer2Text().size() == chess::Player::MAX_NAME_LENGTH);
+
+    // Offscreen render at multiple window sizes including min size 760x580
+    const chess::resources::ResourceManager* resPtr = &resources;
+    const sf::Font* font = resPtr->getFont("ui_bold");
+    for (sf::Vector2u sz : {sf::Vector2u{760u, 580u}, sf::Vector2u{1024u, 720u}, sf::Vector2u{1280u, 860u}})
+    {
+        dlg.updateLayout(sz);
+        sf::RenderTexture rt(sz);
+        rt.clear(sf::Color(34, 34, 34));
+        dlg.render(rt, font);
+        rt.display();
+    }
+
+    // Escape cancels to Back
+    CHECK(dlg.handleInputEvent({chess::input::InputEventType::EscapePressed, {0, 0}}, {0.f, 0.f}) ==
+          chess::gui::PlayerNameAction::Back);
+}
+
 void testDialogsAndStateMachine(const chess::resources::ResourceManager& resources)
 {
     ScopedGuiStorage tempStore("dialogs");
@@ -627,16 +733,20 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     sendClick(session, session.getMainMenu().getExitButton().getBounds().getCenter());
     CHECK(sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter())); // Confirm Exit
 
-    // 2. MainMenu -> ModeSelection -> Multiplayer (skips DifficultySelection) & Restart Confirmation
+    // 2. MainMenu -> ModeSelection -> Multiplayer -> PlayerNameEntry (skips Difficulty) & Restart preserves names
     chess::gui::AppSession session2(chess::storage::FileStorage(tempStore.root));
     session2.updateLayout({1024u, 720u});
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
     CHECK(session2.getState() == chess::gui::AppState::ModeSelection);
     sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::PlayerNameEntry);
+    enterMultiplayerNames(session2, "Alice", "Bob");
     CHECK(session2.getState() == chess::gui::AppState::Playing);
     CHECK(!session2.getGame().getDifficulty().has_value());
     CHECK(session2.getGame().isMoveHighlightingEnabled());
     CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
+    CHECK(session2.getGame().getPlayer1().getName() == "Alice");
+    CHECK(session2.getGame().getPlayer2().getName() == "Bob");
 
     // Play captures and king/rook moves, then arm a board selection
     auto playSquareClick = [&](const chess::Position& sq)
@@ -666,6 +776,8 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     CHECK(session2.getState() == chess::gui::AppState::Playing);
     CHECK(session2.getGame().getGameMode() == chess::GameMode::Multiplayer);
     CHECK(!session2.getGame().getDifficulty().has_value());
+    CHECK(session2.getGame().getPlayer1().getName() == "Alice");
+    CHECK(session2.getGame().getPlayer2().getName() == "Bob");
     CHECK(session2.getGame().getCurrentTurn() == chess::PieceColor::White);
     CHECK(session2.getGame().getPlayer1().getScore() == 0);
     CHECK(session2.getGame().getPlayer2().getScore() == 0);
@@ -687,6 +799,7 @@ void testDialogsAndStateMachine(const chess::resources::ResourceManager& resourc
     // 4. Eligible Draw Claim Dialog -> Game Over Dialog
     sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
     sendClick(session2, session2.getMainMenu().getMultiplayerButton().getBounds().getCenter());
+    enterMultiplayerNames(session2, "Cara", "Dan");
     CHECK(session2.getState() == chess::gui::AppState::Playing);
     for (int i = 0; i < 2; ++i)
     {
@@ -892,7 +1005,7 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
 
         sendClick(session, session.getMainMenu().getPlayButton().getBounds().getCenter());
         sendClick(session, session.getMainMenu().getMultiplayerButton().getBounds().getCenter());
-        sendClick(session, session.getMainMenu().getEasyButton().getBounds().getCenter());
+        enterMultiplayerNames(session, "Alice Smith", "Bob Jones");
         CHECK(session.getState() == chess::gui::AppState::Playing);
         savedMatchId = session.getGame().getGameId();
 
@@ -951,6 +1064,8 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         CHECK(session.getState() == chess::gui::AppState::Playing);
         CHECK(session.getGame().getGameId() == savedMatchId);
         CHECK(session.getGame().getPlayer1().getScore() == 1);
+        CHECK(session.getGame().getPlayer1().getName() == "Alice Smith");
+        CHECK(session.getGame().getPlayer2().getName() == "Bob Jones");
         CHECK(session.getGame().getCurrentTurn() == chess::PieceColor::White);
         CHECK(!session.getGame().getDifficulty().has_value());
 
@@ -979,6 +1094,8 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         sendClick(session, session.getHistoryScreen().getDetailsButton().getBounds().getCenter());
         CHECK(session.getState() == chess::gui::AppState::GameHistoryDetails);
         CHECK(session.getHistoryDetailsScreen().getRecord().gameId == savedMatchId);
+        CHECK(session.getHistoryDetailsScreen().getRecord().player1Name == "Alice Smith");
+        CHECK(session.getHistoryDetailsScreen().getRecord().player2Name == "Bob Jones");
         CHECK(session.getHistoryDetailsScreen().getRecord().totalMoves == 5);
         session.render(rt, resources);
         rt.display();
@@ -1100,6 +1217,7 @@ int main(int /*argc*/, char* argv[])
 
     testMouseAndKeyboardInteractions(resources);
     testButtonAndMainMenu(resources);
+    testPlayerNameDialogValidationAndEditing(resources);
     testDifficultyHighlightModes(resources);
     testGameplayHudAndLayout(resources);
     testDialogsAndStateMachine(resources);
