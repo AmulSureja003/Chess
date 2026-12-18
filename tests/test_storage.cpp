@@ -58,7 +58,7 @@ void testCompleteSaveLoadAndRestartPersistence()
 
     std::string savedId;
     {
-        chess::Game game(chess::Difficulty::Expert);
+        chess::Game game(chess::Difficulty::Expert, chess::GameMode::SinglePlayer);
         savedId = game.getGameId();
 
         // Play moves involving captures, check, and castling eligibility:
@@ -108,9 +108,10 @@ void testCompleteSaveLoadAndRestartPersistence()
         std::string err;
         CHECK(reloadedMgr.loadGame(savedId, loadedData, err));
 
-        chess::Game restoredGame(chess::Difficulty::Easy);
+        chess::Game restoredGame(chess::GameMode::SinglePlayer, chess::Difficulty::Easy);
         CHECK(restoredGame.restoreFromSnapshot(loadedData.snapshot));
         CHECK(restoredGame.getGameId() == savedId);
+        CHECK(restoredGame.getGameMode() == chess::GameMode::SinglePlayer);
         CHECK(restoredGame.getDifficulty() == chess::Difficulty::Expert);
         CHECK(restoredGame.getCurrentTurn() == chess::PieceColor::Black);
         CHECK(restoredGame.getStatus() == chess::GameStatus::Check);
@@ -330,7 +331,7 @@ void testGameHistoryRecordingDuplicatesAndDeletion()
     }
 
     // 2. Record Checkmate (Fool's Mate)
-    chess::Game checkmateGame(chess::Difficulty::Medium);
+    chess::Game checkmateGame(chess::GameMode::Multiplayer);
     CHECK(checkmateGame.makeMove(alg("f2"), alg("f3")));
     CHECK(checkmateGame.makeMove(alg("e7"), alg("e5")));
     CHECK(checkmateGame.makeMove(alg("g2"), alg("g4")));
@@ -352,7 +353,8 @@ void testGameHistoryRecordingDuplicatesAndDeletion()
     // Verify stored metadata and move history
     chess::storage::GameHistoryRecord rec;
     CHECK(historyMgr.getRecord(checkmateGame.getGameId(), rec, err));
-    CHECK(rec.difficulty == chess::Difficulty::Medium);
+    CHECK(!rec.difficulty.has_value());
+    CHECK(rec.gameMode == chess::GameMode::Multiplayer);
     CHECK(rec.outcome == chess::storage::MatchOutcome::BlackWins);
     CHECK(rec.finalStatus == chess::GameStatus::Checkmate);
     CHECK(rec.totalMoves == 4);
@@ -360,7 +362,7 @@ void testGameHistoryRecordingDuplicatesAndDeletion()
     CHECK(rec.moveHistory.back().givesCheckmate);
 
     // Record another match via draw so we have 2 records to test delete + clear
-    chess::Game drawGame(chess::Difficulty::Expert);
+    chess::Game drawGame(chess::GameMode::Multiplayer);
     for (int i = 0; i < 2; ++i)
     {
         CHECK(drawGame.makeMove(alg("g1"), alg("f3")));
@@ -437,6 +439,71 @@ void testGameHistoryRecordingDuplicatesAndDeletion()
     CHECK(chess::storage::GameSerializer::deserializeSavedGame(legacyV1Json, legacyParsed, err));
     CHECK(legacyParsed.formatVersion == 1);
     CHECK(legacyParsed.snapshot.gameMode == chess::GameMode::Multiplayer);
+    CHECK(!legacyParsed.snapshot.difficulty.has_value());
+
+    // Obsolete formatVersion 2 multiplayer save containing difficulty="Expert" still loads
+    // and normalizes difficulty away while keeping multiplayer highlights enabled
+    const std::string legacyMpV2Json = R"({
+      "formatVersion": 2,
+      "savedAt": "2026-12-18 12:30:00",
+      "gameId": "legacy-mp-v2-game",
+      "gameMode": "Multiplayer",
+      "difficulty": "Expert",
+      "currentTurn": "White",
+      "status": "InProgress",
+      "state": "Playing",
+      "drawReason": "None",
+      "halfMoveClock": 0,
+      "fullMoveNumber": 1,
+      "castlingRights": {
+        "whiteKingside": true,
+        "whiteQueenside": true,
+        "blackKingside": true,
+        "blackQueenside": true
+      },
+      "enPassantTarget": null,
+      "players": {
+        "white": { "score": 0, "captured": [] },
+        "black": { "score": 0, "captured": [] }
+      },
+      "pieces": [
+        { "row": 7, "col": 4, "type": "King", "color": "White", "hasMoved": false },
+        { "row": 6, "col": 4, "type": "Pawn", "color": "White", "hasMoved": false },
+        { "row": 1, "col": 4, "type": "Pawn", "color": "Black", "hasMoved": false },
+        { "row": 0, "col": 4, "type": "King", "color": "Black", "hasMoved": false }
+      ],
+      "positionCounts": {},
+      "moveHistory": []
+    })";
+    chess::storage::SavedGameData mpV2Parsed;
+    CHECK(chess::storage::GameSerializer::deserializeSavedGame(legacyMpV2Json, mpV2Parsed, err));
+    CHECK(mpV2Parsed.snapshot.gameMode == chess::GameMode::Multiplayer);
+    CHECK(!mpV2Parsed.snapshot.difficulty.has_value());
+    chess::Game mpRestored;
+    CHECK(mpRestored.restoreFromSnapshot(mpV2Parsed.snapshot));
+    CHECK(!mpRestored.getDifficulty().has_value());
+    CHECK(mpRestored.isMoveHighlightingEnabled());
+
+    // Saving a new Multiplayer game must omit "difficulty" from JSON
+    chess::storage::SavedGameData newMpData;
+    newMpData.savedAt = "2026-12-18 13:00:00";
+    newMpData.snapshot = mpRestored.exportSnapshot();
+    const std::string serializedMp = chess::storage::GameSerializer::serializeSavedGame(newMpData);
+    CHECK(serializedMp.find("\"difficulty\"") == std::string::npos);
+
+    // Multiplayer history serialization omits "difficulty"; obsolete history difficulty loads safely
+    chess::storage::GameHistoryRecord mpHistRec;
+    mpHistRec.gameId = "mp-history-no-diff";
+    mpHistRec.completedAt = "2026-12-18 13:05:00";
+    mpHistRec.gameMode = chess::GameMode::Multiplayer;
+    mpHistRec.finalStatus = chess::GameStatus::Stalemate;
+    mpHistRec.drawReason = chess::DrawReason::Stalemate;
+    const std::string serializedMpHist =
+        chess::storage::GameSerializer::serializeHistoryRecord(mpHistRec);
+    CHECK(serializedMpHist.find("\"difficulty\"") == std::string::npos);
+    chess::storage::GameHistoryRecord mpHistParsed;
+    CHECK(chess::storage::GameSerializer::deserializeHistoryRecord(serializedMpHist, mpHistParsed, err));
+    CHECK(!mpHistParsed.difficulty.has_value());
 }
 
 } // namespace

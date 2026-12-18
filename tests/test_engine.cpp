@@ -548,16 +548,22 @@ void testInvalidMovesLeaveGameStateUntouched()
 
 void testGameFlowScoringAndFoolsMate()
 {
-    chess::Game game(chess::Difficulty::Easy);
-    CHECK(game.getDifficulty() == chess::Difficulty::Easy);
+    chess::Game game(chess::GameMode::Multiplayer);
+    CHECK(!game.getDifficulty().has_value());
     CHECK(game.isMoveHighlightingEnabled());
     CHECK(game.getCurrentTurn() == chess::PieceColor::White);
     CHECK(game.getState() == chess::GameState::Playing);
     CHECK(game.getStatus() == chess::GameStatus::InProgress);
 
-    // Expert disables move highlighting
-    chess::Game expertGame(chess::Difficulty::Expert);
+    // Single Player Expert disables move highlighting; Easy/Medium enable it
+    chess::Game expertGame(chess::GameMode::SinglePlayer, chess::Difficulty::Expert);
+    CHECK(expertGame.getDifficulty() == chess::Difficulty::Expert);
     CHECK(!expertGame.isMoveHighlightingEnabled());
+
+    // Passing any difficulty to Multiplayer ignores it and always enables move highlighting
+    chess::Game mpNormalized(chess::Difficulty::Expert, chess::GameMode::Multiplayer);
+    CHECK(!mpNormalized.getDifficulty().has_value());
+    CHECK(mpNormalized.isMoveHighlightingEnabled());
 
     // Fool's Mate: 1. f3 e5 2. g4 Qh4#
     CHECK(game.makeMove({6, 5}, {5, 5})); // f2 -> f3
