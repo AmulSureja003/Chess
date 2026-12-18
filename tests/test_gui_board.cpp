@@ -883,9 +883,9 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         {
             sendClick(session, session.getRenderer().boardToPixelCenter(sq));
         };
-        playSq({6, 4}); playSq({4, 4}); // e2 -> e4
-        playSq({1, 3}); playSq({3, 3}); // d7 -> d5
-        playSq({4, 4}); playSq({3, 3}); // e4 -> d5 (P1 score = 1)
+        playSq({6, 4}); playSq({4, 4}); // 1. e4
+        playSq({1, 5}); playSq({3, 5}); // 1... f5
+        playSq({4, 4}); playSq({3, 5}); // 2. exf5 (P1 score = 1)
         CHECK(session.hasUnsavedProgress());
 
         // Click Save Game -> Notification -> OK
@@ -898,8 +898,8 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         CHECK(session.getState() == chess::gui::AppState::Playing);
         CHECK(!session.hasUnsavedProgress());
 
-        // Make another move -> Main Menu prompts Save and Exit / Exit Without Saving / Cancel
-        playSq({1, 2}); playSq({2, 2}); // c7 -> c6
+        // Make another move (2... g5) -> Main Menu prompts Save and Exit / Exit Without Saving / Cancel
+        playSq({1, 6}); playSq({3, 6}); // 2... g5
         CHECK(session.hasUnsavedProgress());
         sendClick(session, session.getHud().getMainMenuButton().getBounds().getCenter());
         CHECK(session.getState() == chess::gui::AppState::Confirmation);
@@ -937,18 +937,12 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         CHECK(session.getGame().getCurrentTurn() == chess::PieceColor::White);
         CHECK(session.getGame().getDifficulty() == chess::Difficulty::Easy);
 
-        // Finish match from resumed board (checkmate on f7)
+        // Finish match from resumed board (3. Qh5#)
         auto playSq = [&](const chess::Position& sq)
         {
             sendClick(session, session.getRenderer().boardToPixelCenter(sq));
         };
-        playSq({3, 3}); playSq({2, 2}); // d5 -> c6 (+1 -> P1=2)
-        playSq({0, 6}); playSq({2, 5}); // Nf6
-        playSq({7, 3}); playSq({3, 7}); // Qh5
-        playSq({0, 1}); playSq({2, 0}); // Na6
-        playSq({7, 5}); playSq({4, 2}); // Bc4
-        playSq({1, 7}); playSq({2, 7}); // h6
-        playSq({3, 7}); playSq({1, 5}); // Qxf7#
+        playSq({7, 3}); playSq({3, 7}); // 3. d1 -> h5#
         CHECK(session.getState() == chess::gui::AppState::GameOver);
 
         // Completed game was automatically recorded and removed from unfinished saves
@@ -968,7 +962,7 @@ void testSaveLoadAndHistoryGuiFlows(const chess::resources::ResourceManager& res
         sendClick(session, session.getHistoryScreen().getDetailsButton().getBounds().getCenter());
         CHECK(session.getState() == chess::gui::AppState::GameHistoryDetails);
         CHECK(session.getHistoryDetailsScreen().getRecord().gameId == savedMatchId);
-        CHECK(session.getHistoryDetailsScreen().getRecord().totalMoves == 11);
+        CHECK(session.getHistoryDetailsScreen().getRecord().totalMoves == 5);
         session.render(rt, resources);
         rt.display();
 

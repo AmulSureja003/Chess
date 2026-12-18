@@ -558,7 +558,14 @@ void AppSession::handlePlayingInput(const input::InputEvent& ev, sf::Vector2f vi
         }
         else
         {
+            const std::size_t movesBefore = m_game.getMoveHistory().size();
+            const bool promoBefore = m_game.hasPendingPromotion();
             m_boardController.handleLeftPress(viewPos, m_game, m_renderer);
+            if (m_game.getMoveHistory().size() != movesBefore ||
+                m_game.hasPendingPromotion() != promoBefore)
+            {
+                m_hasUnsavedProgress = true;
+            }
             syncPostBoardAction();
         }
         break;

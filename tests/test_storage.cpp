@@ -61,23 +61,25 @@ void testCompleteSaveLoadAndRestartPersistence()
         chess::Game game(chess::Difficulty::Expert);
         savedId = game.getGameId();
 
-        // Play moves involving captures, check, and partial castling/en-passant setup:
-        // 1. e4 d5 2. exd5 c6 3. dxc6 Nxc6 4. Bb5+
+        // Play moves involving captures, check, and castling eligibility:
+        // 1. e4 e5 2. Bc4 c6 3. Nf3 d5 4. exd5 cxd5 5. Bb5+
         CHECK(game.makeMove(alg("e2"), alg("e4")));
+        CHECK(game.makeMove(alg("e7"), alg("e5")));
+        CHECK(game.makeMove(alg("f1"), alg("c4")));
+        CHECK(game.makeMove(alg("c7"), alg("c6")));
+        CHECK(game.makeMove(alg("g1"), alg("f3")));
         CHECK(game.makeMove(alg("d7"), alg("d5")));
         CHECK(game.makeMove(alg("e4"), alg("d5")));
-        CHECK(game.makeMove(alg("c7"), alg("c6")));
-        CHECK(game.makeMove(alg("d5"), alg("c6")));
-        CHECK(game.makeMove(alg("b8"), alg("c6")));
-        CHECK(game.makeMove(alg("f1"), alg("b5"))); // Check!
+        CHECK(game.makeMove(alg("c6"), alg("d5")));
+        CHECK(game.makeMove(alg("c4"), alg("b5"))); // Check!
 
         CHECK(game.getDifficulty() == chess::Difficulty::Expert);
         CHECK(game.getCurrentTurn() == chess::PieceColor::Black);
         CHECK(game.getStatus() == chess::GameStatus::Check);
-        CHECK(game.getPlayer1().getScore() == 2); // d5 pawn + c6 pawn
-        CHECK(game.getPlayer2().getScore() == 1); // c6 pawn captured
-        CHECK(game.getFullMoveNumber() == 4);
-        CHECK(game.getMoveHistory().size() == 7);
+        CHECK(game.getPlayer1().getScore() == 1); // d5 pawn captured
+        CHECK(game.getPlayer2().getScore() == 1); // d5 pawn captured
+        CHECK(game.getFullMoveNumber() == 5);
+        CHECK(game.getMoveHistory().size() == 9);
 
         chess::storage::SaveGameManager saveMgr(storage);
         std::string err;
@@ -97,10 +99,10 @@ void testCompleteSaveLoadAndRestartPersistence()
         CHECK(list[0].gameId == savedId);
         CHECK(list[0].difficulty == chess::Difficulty::Expert);
         CHECK(list[0].currentTurn == chess::PieceColor::Black);
-        CHECK(list[0].whiteScore == 2);
+        CHECK(list[0].whiteScore == 1);
         CHECK(list[0].blackScore == 1);
-        CHECK(list[0].completedMoves == 7);
-        CHECK(list[0].fullMoveNumber == 4);
+        CHECK(list[0].completedMoves == 9);
+        CHECK(list[0].fullMoveNumber == 5);
 
         chess::storage::SavedGameData loadedData;
         std::string err;
@@ -112,23 +114,25 @@ void testCompleteSaveLoadAndRestartPersistence()
         CHECK(restoredGame.getDifficulty() == chess::Difficulty::Expert);
         CHECK(restoredGame.getCurrentTurn() == chess::PieceColor::Black);
         CHECK(restoredGame.getStatus() == chess::GameStatus::Check);
-        CHECK(restoredGame.getPlayer1().getScore() == 2);
+        CHECK(restoredGame.getPlayer1().getScore() == 1);
         CHECK(restoredGame.getPlayer2().getScore() == 1);
-        CHECK(restoredGame.getPlayer1().getCapturedPieces().size() == 2);
+        CHECK(restoredGame.getPlayer1().getCapturedPieces().size() == 1);
         CHECK(restoredGame.getPlayer2().getCapturedPieces().size() == 1);
-        CHECK(restoredGame.getFullMoveNumber() == 4);
-        CHECK(restoredGame.getMoveHistory().size() == 7);
+        CHECK(restoredGame.getFullMoveNumber() == 5);
+        CHECK(restoredGame.getMoveHistory().size() == 9);
         CHECK(restoredGame.getBoard().canCastle(chess::PieceColor::White, true));
         CHECK(restoredGame.getBoard().canCastle(chess::PieceColor::White, false));
 
-        // Continue playing legally after restore (Black blocks check with Qd7 or Bd7)
+        // Continue playing legally after restore (Black blocks check with Bd7)
         CHECK(restoredGame.makeMove(alg("c8"), alg("d7")));
         CHECK(restoredGame.getCurrentTurn() == chess::PieceColor::White);
         CHECK(restoredGame.getStatus() == chess::GameStatus::InProgress);
         // White can castle kingside immediately!
         CHECK(restoredGame.makeMove(alg("e1"), alg("g1")));
-        CHECK(restoredGame.getBoard().getPiece(alg("g1"))->getType() == chess::PieceType::King);
-        CHECK(restoredGame.getBoard().getPiece(alg("f1"))->getType() == chess::PieceType::Rook);
+        const chess::Piece* g1Piece = restoredGame.getBoard().getPiece(alg("g1"));
+        const chess::Piece* f1Piece = restoredGame.getBoard().getPiece(alg("f1"));
+        CHECK(g1Piece != nullptr && g1Piece->getType() == chess::PieceType::King);
+        CHECK(f1Piece != nullptr && f1Piece->getType() == chess::PieceType::Rook);
     }
 }
 
