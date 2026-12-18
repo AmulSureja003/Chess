@@ -36,6 +36,7 @@ void AppSession::updateLayout(sf::Vector2u windowSize)
     m_renderer.updateLayout(windowSize);
     m_hud.updateLayout(m_renderer.getSidebarArea());
     m_mainMenu.updateLayout(windowSize);
+    m_playerNameDialog.updateLayout(windowSize);
     m_savedGamesScreen.updateLayout(windowSize);
     m_historyScreen.updateLayout(windowSize);
     m_historyDetailsScreen.updateLayout(windowSize);
@@ -69,6 +70,9 @@ bool AppSession::handleInputEvent(const input::InputEvent& ev, sf::Vector2f view
     case AppState::ModeSelection:
     case AppState::DifficultySelection:
         return handleMenuInput(ev, viewPos);
+    case AppState::PlayerNameEntry:
+        handlePlayerNameInput(ev, viewPos);
+        return false;
     case AppState::SavedGames:
         handleSavedGamesInput(ev, viewPos);
         return false;
@@ -105,6 +109,9 @@ void AppSession::render(sf::RenderTarget& target,
     case AppState::ModeSelection:
     case AppState::DifficultySelection:
         m_mainMenu.render(target, font);
+        break;
+    case AppState::PlayerNameEntry:
+        m_playerNameDialog.render(target, font);
         break;
     case AppState::SavedGames:
         m_savedGamesScreen.render(target, font);
@@ -286,6 +293,11 @@ const MainMenu& AppSession::getMainMenu() const
     return m_mainMenu;
 }
 
+const PlayerNameDialog& AppSession::getPlayerNameDialog() const
+{
+    return m_playerNameDialog;
+}
+
 const SavedGamesScreen& AppSession::getSavedGamesScreen() const
 {
     return m_savedGamesScreen;
@@ -368,7 +380,10 @@ bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewP
         switch (action)
         {
         case MenuAction::StartMultiplayer:
-            startNewGame(GameMode::Multiplayer);
+            m_playerNameDialog.reset();
+            m_playerNameDialog.updateLayout(m_windowSize);
+            m_transitionAlpha = 0.45f;
+            m_state = AppState::PlayerNameEntry;
             break;
         case MenuAction::StartEasy:
             startNewGame(GameMode::SinglePlayer, Difficulty::Easy);
@@ -405,9 +420,27 @@ bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewP
         break;
     }
     case input::InputEventType::RightPressed:
+    default:
         break;
     }
     return false;
+}
+
+void AppSession::handlePlayerNameInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    const PlayerNameAction action = m_playerNameDialog.handleInputEvent(ev, viewPos);
+    if (action == PlayerNameAction::StartGame)
+    {
+        startNewGame(GameMode::Multiplayer,
+                     std::nullopt,
+                     m_playerNameDialog.getPlayer1Name(),
+                     m_playerNameDialog.getPlayer2Name());
+    }
+    else if (action == PlayerNameAction::Back)
+    {
+        m_transitionAlpha = 0.45f;
+        m_state = AppState::ModeSelection;
+    }
 }
 
 void AppSession::handleSavedGamesInput(const input::InputEvent& ev, sf::Vector2f viewPos)
@@ -482,6 +515,7 @@ void AppSession::handleSavedGamesInput(const input::InputEvent& ev, sf::Vector2f
         }
         break;
     case input::InputEventType::RightPressed:
+    default:
         break;
     }
 }
@@ -547,6 +581,7 @@ void AppSession::handleHistoryInput(const input::InputEvent& ev, sf::Vector2f vi
         }
         break;
     case input::InputEventType::RightPressed:
+    default:
         break;
     }
 }
@@ -593,6 +628,7 @@ void AppSession::handleHistoryDetailsInput(const input::InputEvent& ev, sf::Vect
         }
         break;
     case input::InputEventType::RightPressed:
+    default:
         break;
     }
 }
@@ -666,6 +702,8 @@ void AppSession::handlePlayingInput(const input::InputEvent& ev, sf::Vector2f vi
     case input::InputEventType::EscapePressed:
         m_boardController.handleEscape();
         break;
+    default:
+        break;
     }
 }
 
@@ -688,6 +726,7 @@ bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f vie
         result = m_dialog.handleEscape();
         break;
     case input::InputEventType::RightPressed:
+    default:
         return false;
     }
 
@@ -900,10 +939,13 @@ void AppSession::openNotification(const std::string& title,
     }
 }
 
-void AppSession::startNewGame(GameMode mode, std::optional<Difficulty> difficulty)
+void AppSession::startNewGame(GameMode mode,
+                              std::optional<Difficulty> difficulty,
+                              const std::string& player1Name,
+                              const std::string& player2Name)
 {
     m_dialog.close();
-    m_controller.startNewGame(mode, difficulty);
+    m_controller.startNewGame(mode, difficulty, player1Name, player2Name);
     m_boardController.clearSelection();
     m_boardController.updateCheckIndicator(m_controller.getGame());
     m_boardController.setModalDialogOpen(false);

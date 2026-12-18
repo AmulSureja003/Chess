@@ -9,6 +9,7 @@
 #include "gui/GameplayHud.hpp"
 #include "gui/MainMenu.hpp"
 #include "gui/ModalDialog.hpp"
+#include "gui/PlayerNameDialog.hpp"
 #include "gui/Renderer.hpp"
 #include "gui/SavedGamesScreen.hpp"
 #include "input/BoardController.hpp"
@@ -30,6 +31,7 @@ enum class AppState
 {
     MainMenu,
     ModeSelection,
+    PlayerNameEntry,
     DifficultySelection,
     SavedGames,
     GameHistory,
@@ -68,6 +70,7 @@ public:
     const Game& getGame() const;
     const GameController& getGameController() const;
     const MainMenu& getMainMenu() const;
+    const PlayerNameDialog& getPlayerNameDialog() const;
     const SavedGamesScreen& getSavedGamesScreen() const;
     const GameHistoryScreen& getHistoryScreen() const;
     const GameHistoryDetailsScreen& getHistoryDetailsScreen() const;
@@ -80,6 +83,7 @@ public:
 
 private:
     bool handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewPos);
+    void handlePlayerNameInput(const input::InputEvent& ev, sf::Vector2f viewPos);
     void handleSavedGamesInput(const input::InputEvent& ev, sf::Vector2f viewPos);
     void handleHistoryInput(const input::InputEvent& ev, sf::Vector2f viewPos);
     void handleHistoryDetailsInput(const input::InputEvent& ev, sf::Vector2f viewPos);
@@ -91,7 +95,10 @@ private:
     void openNotification(const std::string& title,
                           const std::string& message,
                           AppState returnState);
-    void startNewGame(GameMode mode, std::optional<Difficulty> difficulty = std::nullopt);
+    void startNewGame(GameMode mode,
+                      std::optional<Difficulty> difficulty = std::nullopt,
+                      const std::string& player1Name = "Player 1",
+                      const std::string& player2Name = "Player 2");
     void restartCurrentGame();
     void returnToMainMenu();
     void handleSaveAction();
@@ -113,6 +120,7 @@ private:
     storage::GameHistoryManager m_historyManager;
 
     MainMenu m_mainMenu;
+    PlayerNameDialog m_playerNameDialog;
     SavedGamesScreen m_savedGamesScreen;
     GameHistoryScreen m_historyScreen;
     GameHistoryDetailsScreen m_historyDetailsScreen;

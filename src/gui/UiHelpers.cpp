@@ -67,7 +67,9 @@ std::string drawReasonDisplayName(DrawReason reason)
 
 std::string outcomeDisplayName(storage::MatchOutcome outcome,
                                GameStatus finalStatus,
-                               GameMode mode)
+                               GameMode mode,
+                               const std::string& player1Name,
+                               const std::string& player2Name)
 {
     if (finalStatus == GameStatus::Checkmate)
     {
@@ -76,10 +78,21 @@ std::string outcomeDisplayName(storage::MatchOutcome outcome,
             return (outcome == storage::MatchOutcome::WhiteWins) ? "Player Wins"
                                                                  : "Computer Wins";
         }
-        return (outcome == storage::MatchOutcome::WhiteWins) ? "Player 1 Wins"
-                                                             : "Player 2 Wins";
+        const std::string& p1 = player1Name.empty() ? std::string("Player 1") : player1Name;
+        const std::string& p2 = player2Name.empty() ? std::string("Player 2") : player2Name;
+        return (outcome == storage::MatchOutcome::WhiteWins) ? (p1 + " Wins") : (p2 + " Wins");
     }
     return "Draw";
+}
+
+void fitTextToWidth(sf::Text& text, float maxWidth, unsigned int minSize)
+{
+    unsigned int size = text.getCharacterSize();
+    while (size > minSize && text.getLocalBounds().size.x > maxWidth)
+    {
+        --size;
+        text.setCharacterSize(size);
+    }
 }
 
 sf::FloatRect computeScreenCardBounds(sf::Vector2u windowSize)
