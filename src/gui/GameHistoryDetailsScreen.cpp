@@ -188,12 +188,16 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
         row1.setPosition({sx, sy});
         target.draw(row1);
 
+        const std::string resultToken =
+            (m_record.finalStatus == GameStatus::Checkmate)
+                ? ((m_record.outcome == storage::MatchOutcome::WhiteWins) ? "1-0" : "0-1")
+                : "1/2-1/2";
         sf::Text row2(*font,
                       "Result: " + outcomeDisplayName(m_record.outcome,
                                                         m_record.finalStatus,
                                                         m_record.gameMode) +
-                          "   |   Reason: " + reason +
-                          "   |   Total Moves: " + std::to_string(m_record.totalMoves),
+                          " (" + resultToken + ")   |   Reason: " + reason +
+                          "   |   Moves: " + std::to_string(m_record.totalMoves),
                       13);
         row2.setFillColor(SECONDARY_TEXT);
         row2.setPosition({sx, sy + 32.f});

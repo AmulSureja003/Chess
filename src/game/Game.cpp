@@ -55,6 +55,7 @@ char pieceLetter(PieceType type)
 std::string buildMoveNotation(PieceType pieceType,
                               const Position& from,
                               const Position& to,
+                              const std::string& disambiguation,
                               bool isCapture,
                               bool isCastling,
                               bool isEnPassant,
@@ -67,15 +68,13 @@ std::string buildMoveNotation(PieceType pieceType,
     {
         text = (to.col == 6) ? "O-O" : "O-O-O";
     }
-    else
+    else if (pieceType == PieceType::Pawn)
     {
-        const char letter = pieceLetter(pieceType);
-        if (letter != '\0')
+        if (isCapture)
         {
-            text.push_back(letter);
+            text.push_back(static_cast<char>('a' + from.col));
+            text.push_back('x');
         }
-        text += from.toAlgebraic();
-        text.push_back(isCapture ? 'x' : '-');
         text += to.toAlgebraic();
         if (promotionType.has_value())
         {
@@ -87,6 +86,20 @@ std::string buildMoveNotation(PieceType pieceType,
         {
             text += " e.p.";
         }
+    }
+    else
+    {
+        const char letter = pieceLetter(pieceType);
+        if (letter != '\0')
+        {
+            text.push_back(letter);
+        }
+        text += disambiguation;
+        if (isCapture)
+        {
+            text.push_back('x');
+        }
+        text += to.toAlgebraic();
     }
 
     if (givesCheckmate)
@@ -227,6 +240,19 @@ std::optional<PieceColor> Game::getLoser() const
         return m_currentTurn;
     }
     return std::nullopt;
+}
+
+std::string Game::getResultNotation() const
+{
+    if (m_status == GameStatus::Checkmate)
+    {
+        return (oppositeColor(m_currentTurn) == PieceColor::White) ? "1-0" : "0-1";
+    }
+    if (m_status == GameStatus::Stalemate || m_status == GameStatus::Draw)
+    {
+        return "1/2-1/2";
+    }
+    return "*";
 }
 
 int Game::getHalfMoveClock() const
@@ -472,6 +498,8 @@ bool Game::makeMove(const Position& from,
     pending.isCapture = selectedMove->isCapture;
     pending.isCastling = selectedMove->isCastling;
     pending.isEnPassant = selectedMove->isEnPassant;
+    pending.disambiguation =
+        computeSanDisambiguation(from, to, pending.pieceType, m_currentTurn);
 
     if (selectedMove->isCapture)
     {
@@ -632,6 +660,69 @@ Player& Game::getMutableActivePlayer()
     return (m_currentTurn == PieceColor::White) ? m_whitePlayer : m_blackPlayer;
 }
 
+std::string Game::computeSanDisambiguation(const Position& from,
+                                           const Position& to,
+                                           PieceType pieceType,
+                                           PieceColor activeColor) const
+{
+    if (pieceType == PieceType::Pawn || pieceType == PieceType::King)
+    {
+        return {};
+    }
+
+    bool anyOther = false;
+    bool sameFile = false;
+    bool sameRank = false;
+
+    for (int row = 0; row < BOARD_SIZE; ++row)
+    {
+        for (int col = 0; col < BOARD_SIZE; ++col)
+        {
+            const Position otherPos{row, col};
+            if (otherPos == from)
+            {
+                continue;
+            }
+            const Piece* piece = m_board.getPiece(otherPos);
+            if (piece == nullptr || piece->getColor() != activeColor ||
+                piece->getType() != pieceType)
+            {
+                continue;
+            }
+
+            if (m_validator.isLegalMove(m_board, otherPos, to, activeColor))
+            {
+                anyOther = true;
+                if (otherPos.col == from.col)
+                {
+                    sameFile = true;
+                }
+                if (otherPos.row == from.row)
+                {
+                    sameRank = true;
+                }
+            }
+        }
+    }
+
+    if (!anyOther)
+    {
+        return {};
+    }
+
+    const char fileChar = static_cast<char>('a' + from.col);
+    const char rankChar = static_cast<char>('8' - from.row);
+    if (!sameFile)
+    {
+        return std::string{fileChar};
+    }
+    if (!sameRank)
+    {
+        return std::string{rankChar};
+    }
+    return std::string{fileChar, rankChar};
+}
+
 void Game::recordCurrentPosition()
 {
     const std::string key = m_rules.buildPositionKey(m_board, m_currentTurn, m_validator);
@@ -723,6 +814,7 @@ void Game::appendCompletedMoveRecord(const PendingMove& pending,
     record.notation = buildMoveNotation(pending.pieceType,
                                         pending.from,
                                         pending.to,
+                                        pending.disambiguation,
                                         pending.isCapture,
                                         pending.isCastling,
                                         pending.isEnPassant,
@@ -752,6 +844,8 @@ void Game::commitMoveForClaim(const Position& from,
     pending.isCapture = sim.isCapture;
     pending.isCastling = (pending.pieceType == PieceType::King && std::abs(to.col - from.col) == 2);
     pending.isEnPassant = sim.isEnPassant;
+    pending.disambiguation =
+        computeSanDisambiguation(from, to, pending.pieceType, m_currentTurn);
 
     if (sim.isCapture)
     {

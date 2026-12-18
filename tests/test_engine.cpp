@@ -1585,10 +1585,147 @@ void testPerftMoveGeneration()
     }
 }
 
+void testFideLawsSanAndEdgeCases()
+{
+    const chess::MoveValidator validator;
+
+    // 1. Article 8 / Appendix C: Standard Algebraic Notation & disambiguation
+    {
+        chess::Game game;
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("e2"), *chess::Position::fromAlgebraic("e4")));
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("d7"), *chess::Position::fromAlgebraic("d5")));
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("e4"), *chess::Position::fromAlgebraic("d5")));
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("c7"), *chess::Position::fromAlgebraic("c6")));
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("b1"), *chess::Position::fromAlgebraic("c3")));
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("e7"), *chess::Position::fromAlgebraic("e5")));
+        CHECK(game.makeMove(*chess::Position::fromAlgebraic("d5"), *chess::Position::fromAlgebraic("e6"))); // en passant
+
+        const auto& hist = game.getMoveHistory();
+        CHECK(hist.size() == 7);
+        CHECK(hist[0].notation == "e4");
+        CHECK(hist[2].notation == "exd5");
+        CHECK(hist[4].notation == "Nc3");
+        CHECK(hist[6].notation == "dxe6 e.p.");
+    }
+
+    // 2. Knight file, rank, and 3-queen full disambiguation + promotion + mate result notation
+    {
+        chess::Game g;
+        chess::GameSnapshot snap = g.exportSnapshot();
+        snap.pieces = {
+            {*chess::Position::fromAlgebraic("a8"), chess::PieceType::King, chess::PieceColor::Black, true},
+            {*chess::Position::fromAlgebraic("h1"), chess::PieceType::King, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("e1"), chess::PieceType::Knight, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("g1"), chess::PieceType::Knight, chess::PieceColor::White, true}
+        };
+        snap.castlingRights = chess::CastlingRights{};
+        CHECK(g.restoreFromSnapshot(snap));
+        CHECK(g.makeMove(*chess::Position::fromAlgebraic("g1"), *chess::Position::fromAlgebraic("f3")));
+        CHECK(g.getMoveHistory().back().notation == "Ngf3");
+    }
+    {
+        chess::Game g;
+        chess::GameSnapshot snap = g.exportSnapshot();
+        snap.pieces = {
+            {*chess::Position::fromAlgebraic("a8"), chess::PieceType::King, chess::PieceColor::Black, true},
+            {*chess::Position::fromAlgebraic("h1"), chess::PieceType::King, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("g5"), chess::PieceType::Knight, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("g1"), chess::PieceType::Knight, chess::PieceColor::White, true}
+        };
+        snap.castlingRights = chess::CastlingRights{};
+        CHECK(g.restoreFromSnapshot(snap));
+        CHECK(g.makeMove(*chess::Position::fromAlgebraic("g5"), *chess::Position::fromAlgebraic("f3")));
+        CHECK(g.getMoveHistory().back().notation == "N5f3");
+    }
+    {
+        chess::Game g;
+        chess::GameSnapshot snap = g.exportSnapshot();
+        snap.pieces = {
+            {*chess::Position::fromAlgebraic("h8"), chess::PieceType::King, chess::PieceColor::Black, true},
+            {*chess::Position::fromAlgebraic("g1"), chess::PieceType::King, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("a1"), chess::PieceType::Queen, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("a5"), chess::PieceType::Queen, chess::PieceColor::White, true},
+            {*chess::Position::fromAlgebraic("e1"), chess::PieceType::Queen, chess::PieceColor::White, true}
+        };
+        snap.castlingRights = chess::CastlingRights{};
+        CHECK(g.restoreFromSnapshot(snap));
+        CHECK(g.makeMove(*chess::Position::fromAlgebraic("a1"), *chess::Position::fromAlgebraic("e5")));
+        CHECK(g.getMoveHistory().back().notation == "Qa1e5");
+    }
+    {
+        // Result notation check: Fool's Mate -> 0-1 + Qh4#
+        chess::Game fools;
+        CHECK(fools.makeMove(*chess::Position::fromAlgebraic("f2"), *chess::Position::fromAlgebraic("f3")));
+        CHECK(fools.makeMove(*chess::Position::fromAlgebraic("e7"), *chess::Position::fromAlgebraic("e5")));
+        CHECK(fools.makeMove(*chess::Position::fromAlgebraic("g2"), *chess::Position::fromAlgebraic("g4")));
+        CHECK(fools.makeMove(*chess::Position::fromAlgebraic("d8"), *chess::Position::fromAlgebraic("h4")));
+        CHECK(fools.getMoveHistory().back().notation == "Qh4#");
+        CHECK(fools.getResultNotation() == "0-1");
+    }
+
+    // 3. Article 3.8.b: Castling allowed when Rook OR queenside b1 square is attacked
+    {
+        const auto pos = parseFen("r3k2r/8/8/8/8/1b6/8/R3K2R w KQ - 0 1");
+        // Black Bishop on b3 attacks a2/c2? Wait put Black Rook on b8 attacking b1 and Rook on h8 attacking h1:
+        const auto rookAtkPos = parseFen("1r2k2r/8/8/8/8/8/8/R3K2R w KQ - 0 1");
+        CHECK(validator.isLegalMove(rookAtkPos.board,
+                                    *chess::Position::fromAlgebraic("e1"),
+                                    *chess::Position::fromAlgebraic("g1"),
+                                    chess::PieceColor::White));
+        CHECK(validator.isLegalMove(rookAtkPos.board,
+                                    *chess::Position::fromAlgebraic("e1"),
+                                    *chess::Position::fromAlgebraic("c1"),
+                                    chess::PieceColor::White));
+        (void)pos;
+    }
+
+    // 4. Article 3.9: Pinned piece STILL delivers check to enemy king (cannot walk into pinned piece attack)
+    {
+        const auto pinnedAtkPos = parseFen("4k3/4r3/8/8/3K4/8/8/4R3 w - - 0 1");
+        // Black Rook on e7 is pinned to Black King e8 by White Rook e1, yet still attacks d7/e7-file and White King on d4 cannot step to e5/e4/e3!
+        CHECK(!validator.isLegalMove(pinnedAtkPos.board,
+                                     *chess::Position::fromAlgebraic("d4"),
+                                     *chess::Position::fromAlgebraic("e4"),
+                                     chess::PieceColor::White));
+        CHECK(!validator.isLegalMove(pinnedAtkPos.board,
+                                     *chess::Position::fromAlgebraic("d4"),
+                                     *chess::Position::fromAlgebraic("e5"),
+                                     chess::PieceColor::White));
+    }
+
+    // 5. Article 3.1 / 3.8.a: King cannot move adjacent to enemy king or capture a protected piece
+    {
+        const auto kingAdjPos = parseFen("8/8/8/4k3/8/4K3/8/8 w - - 0 1");
+        CHECK(!validator.isLegalMove(kingAdjPos.board,
+                                     *chess::Position::fromAlgebraic("e3"),
+                                     *chess::Position::fromAlgebraic("e4"),
+                                     chess::PieceColor::White));
+
+        const auto protectedPos = parseFen("4k3/4p3/4n3/8/4K3/8/8/8 w - - 0 1");
+        // Black Knight on e6 is defended by Pawn on f7? Put Pawn on d7 defending e6:
+        const auto prot2 = parseFen("4k3/3p4/4n3/4K3/8/8/8/8 w - - 0 1");
+        CHECK(!validator.isLegalMove(prot2.board,
+                                     *chess::Position::fromAlgebraic("e5"),
+                                     *chess::Position::fromAlgebraic("e6"),
+                                     chess::PieceColor::White));
+        (void)kingAdjPos;
+        (void)protectedPos;
+    }
+}
+
 } // namespace
 
-int main()
+int main(int argc, char* argv[])
 {
+    bool runPerft5 = false;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::string(argv[i]) == "--perft5")
+        {
+            runPerft5 = true;
+        }
+    }
+
     testTypesAndPositions();
     testInitialBoardArrangementAndQueries();
     testPolymorphicPiecesAndDeepCopy();
@@ -1606,6 +1743,17 @@ int main()
     testDeadPositionRules();
     testPlayerManagementAndScoring();
     testPerftMoveGeneration();
+    testFideLawsSanAndEdgeCases();
+
+    if (runPerft5)
+    {
+        const chess::MoveValidator validator;
+        chess::Board startBoard;
+        startBoard.setupStandardBoard();
+        const unsigned long long d5 = perft(startBoard, chess::PieceColor::White, 5, validator);
+        CHECK(d5 == 4865609ULL);
+        std::cout << "Perft Depth 5 verified: " << d5 << '\n';
+    }
 
     if (g_failures > 0)
     {

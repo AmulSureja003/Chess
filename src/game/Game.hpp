@@ -73,6 +73,7 @@ public:
     bool isGameOver() const;
     std::optional<PieceColor> getWinner() const;
     std::optional<PieceColor> getLoser() const;
+    std::string getResultNotation() const;
 
     int getHalfMoveClock() const;
     int getFullMoveNumber() const;
@@ -139,9 +140,14 @@ private:
         std::optional<PieceType> capturedType = std::nullopt;
         bool isCastling = false;
         bool isEnPassant = false;
+        std::string disambiguation;
     };
 
     Player& getMutableActivePlayer();
+    std::string computeSanDisambiguation(const Position& from,
+                                         const Position& to,
+                                         PieceType pieceType,
+                                         PieceColor activeColor) const;
     void recordCurrentPosition();
     void finalizeTurn(bool resetsHalfMoveClock);
     void appendCompletedMoveRecord(const PendingMove& pending,

@@ -192,8 +192,35 @@ void testSpecialRulesAfterLoading()
         CHECK(restoredRep.makeMove(alg("f6"), alg("g8")));
         CHECK(restoredRep.getCurrentPositionCount() == 3);
         CHECK(restoredRep.canClaimThreefoldRepetition());
-        CHECK(restoredRep.claimThreefoldRepetition());
-        CHECK(restoredRep.getDrawReason() == chess::DrawReason::ThreefoldRepetition);
+
+        // Save at count 3, reload, and repeat two more cycles -> Fivefold automatic draw
+        CHECK(saveMgr.saveGame(restoredRep, err));
+        CHECK(saveMgr.loadGame(restoredRep.getGameId(), loaded, err));
+        chess::Game restoredFive;
+        CHECK(restoredFive.restoreFromSnapshot(loaded.snapshot));
+        CHECK(restoredFive.getCurrentPositionCount() == 3);
+        for (int cycle = 0; cycle < 2; ++cycle)
+        {
+            CHECK(restoredFive.makeMove(alg("g1"), alg("f3")));
+            CHECK(restoredFive.makeMove(alg("g8"), alg("f6")));
+            CHECK(restoredFive.makeMove(alg("f3"), alg("g1")));
+            CHECK(restoredFive.makeMove(alg("f6"), alg("g8")));
+        }
+        CHECK(restoredFive.isGameOver());
+        CHECK(restoredFive.getDrawReason() == chess::DrawReason::FivefoldRepetition);
+
+        // Save at halfMoveClock = 149 (via restored snapshot), reload, play 1 quiet move -> 75-move draw
+        chess::Game seventyFiveSrc;
+        chess::GameSnapshot clockSnap = seventyFiveSrc.exportSnapshot();
+        clockSnap.halfMoveClock = 149;
+        CHECK(saveMgr.saveSnapshot(clockSnap, "2026-12-18 14:00:00", err));
+        CHECK(saveMgr.loadGame(clockSnap.gameId, loaded, err));
+        chess::Game restoredClock;
+        CHECK(restoredClock.restoreFromSnapshot(loaded.snapshot));
+        CHECK(restoredClock.canClaimFiftyMoveRule());
+        CHECK(restoredClock.makeMove(alg("g1"), alg("f3")));
+        CHECK(restoredClock.isGameOver());
+        CHECK(restoredClock.getDrawReason() == chess::DrawReason::SeventyFiveMoveRule);
     }
 
     // 3. Cannot save pending pawn promotion or finished match
