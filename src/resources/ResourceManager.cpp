@@ -56,6 +56,7 @@ bool ResourceManager::loadFont(const std::string& id, const std::filesystem::pat
         return false;
     }
 
+    font.setSmooth(true);
     m_fonts.emplace(id, std::move(font));
     m_lastError.clear();
     return true;

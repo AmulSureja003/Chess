@@ -85,9 +85,11 @@ add_executable(ChessGame
     src/resources/ResourceManager.cpp
     src/input/InputHandler.cpp
     src/input/BoardController.cpp
+    src/gui/AppSession.cpp
     src/gui/Button.cpp
     src/gui/GameplayHud.cpp
     src/gui/MainMenu.cpp
+    src/gui/ModalDialog.cpp
     src/gui/Renderer.cpp
     src/gui/Application.cpp
 )
@@ -128,9 +130,11 @@ add_executable(gui_board_tests
     src/resources/ResourceManager.cpp
     src/input/InputHandler.cpp
     src/input/BoardController.cpp
+    src/gui/AppSession.cpp
     src/gui/Button.cpp
     src/gui/GameplayHud.cpp
     src/gui/MainMenu.cpp
+    src/gui/ModalDialog.cpp
     src/gui/Renderer.cpp
     src/gui/Application.cpp
 )

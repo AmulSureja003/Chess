@@ -46,8 +46,13 @@ MenuView MainMenu::getCurrentView() const
 
 void MainMenu::updateLayout(sf::Vector2u windowSize)
 {
-    const float w = static_cast<float>(std::max(1u, windowSize.x));
-    const float h = static_cast<float>(std::max(1u, windowSize.y));
+    if (windowSize.x == 0u || windowSize.y == 0u)
+    {
+        return;
+    }
+
+    const float w = static_cast<float>(windowSize.x);
+    const float h = static_cast<float>(windowSize.y);
 
     const float cardW = std::clamp(w * 0.42f, 280.f, 420.f);
     const float cardH = std::clamp(h * 0.56f, 300.f, 440.f);

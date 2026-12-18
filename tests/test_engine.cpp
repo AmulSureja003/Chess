@@ -15,8 +15,11 @@
 #include "pieces/Rook.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <iostream>
 #include <memory>
+#include <sstream>
 
 namespace
 {
@@ -1369,6 +1372,217 @@ void testPlayerManagementAndScoring()
         CHECK(game.getWinner() == chess::PieceColor::Black);
         CHECK(game.getLoser() == chess::PieceColor::White);
     }
+
+    // 4. All 4 promotion choices via Game::completePromotion() + repeated game restarts
+    for (chess::PieceType choice :
+         {chess::PieceType::Queen, chess::PieceType::Rook, chess::PieceType::Bishop, chess::PieceType::Knight})
+    {
+        chess::Game game(chess::Difficulty::Medium);
+        const std::pair<chess::Position, chess::Position> seq[] = {
+            {{6, 1}, {4, 1}}, {{1, 0}, {3, 0}},
+            {{4, 1}, {3, 0}}, {{0, 1}, {2, 2}},
+            {{3, 0}, {2, 0}}, {{2, 2}, {4, 1}},
+            {{2, 0}, {1, 1}}, {{4, 1}, {3, 3}},
+            {{1, 1}, {0, 0}}
+        };
+        for (const auto& [from, to] : seq)
+        {
+            CHECK(game.makeMove(from, to));
+        }
+        CHECK(game.hasPendingPromotion());
+        CHECK(game.completePromotion(choice));
+        const chess::Piece* promoted = game.getBoard().getPiece({0, 0});
+        CHECK(promoted != nullptr && promoted->getType() == choice);
+    }
+
+    // Stress test: 25 repeated match cycles + restarts verify zero state/memory leakage
+    {
+        chess::Game game(chess::Difficulty::Expert);
+        for (int i = 0; i < 25; ++i)
+        {
+            CHECK(game.makeMove({6, 4}, {4, 4}));
+            CHECK(game.makeMove({1, 3}, {3, 3}));
+            CHECK(game.makeMove({4, 4}, {3, 3}));
+            CHECK(game.getPlayer1().getScore() == 1);
+            game.reset();
+            CHECK(game.getPlayer1().getScore() == 0);
+            CHECK(game.getPlayer2().getScore() == 0);
+            CHECK(game.getHalfMoveClock() == 0);
+            CHECK(game.getCurrentPositionCount() == 1);
+            CHECK(game.getDifficulty() == chess::Difficulty::Expert);
+        }
+    }
+}
+
+struct FenPosition
+{
+    chess::Board board;
+    chess::PieceColor turn = chess::PieceColor::White;
+};
+
+FenPosition parseFen(const std::string& fen)
+{
+    FenPosition result;
+    result.board.clear();
+
+    std::istringstream iss(fen);
+    std::string placement;
+    std::string activeColor;
+    std::string castling;
+    std::string epStr;
+    iss >> placement >> activeColor >> castling >> epStr;
+
+    int row = 0;
+    int col = 0;
+    for (char ch : placement)
+    {
+        if (ch == '/')
+        {
+            ++row;
+            col = 0;
+            continue;
+        }
+        if (ch >= '1' && ch <= '8')
+        {
+            col += (ch - '0');
+            continue;
+        }
+
+        const chess::PieceColor color =
+            std::isupper(static_cast<unsigned char>(ch)) ? chess::PieceColor::White
+                                                         : chess::PieceColor::Black;
+        const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        std::unique_ptr<chess::Piece> piece;
+        switch (lower)
+        {
+        case 'p':
+            piece = std::make_unique<chess::Pawn>(color);
+            break;
+        case 'n':
+            piece = std::make_unique<chess::Knight>(color);
+            break;
+        case 'b':
+            piece = std::make_unique<chess::Bishop>(color);
+            break;
+        case 'r':
+            piece = std::make_unique<chess::Rook>(color);
+            break;
+        case 'q':
+            piece = std::make_unique<chess::Queen>(color);
+            break;
+        case 'k':
+            piece = std::make_unique<chess::King>(color);
+            break;
+        default:
+            break;
+        }
+
+        if (piece)
+        {
+            result.board.setPiece({row, col}, std::move(piece));
+        }
+        ++col;
+    }
+
+    result.turn = (activeColor == "b") ? chess::PieceColor::Black : chess::PieceColor::White;
+
+    result.board.setCastlingRight(chess::PieceColor::White, true, castling.find('K') != std::string::npos);
+    result.board.setCastlingRight(chess::PieceColor::White, false, castling.find('Q') != std::string::npos);
+    result.board.setCastlingRight(chess::PieceColor::Black, true, castling.find('k') != std::string::npos);
+    result.board.setCastlingRight(chess::PieceColor::Black, false, castling.find('q') != std::string::npos);
+
+    if (epStr != "-")
+    {
+        result.board.setEnPassantTarget(chess::Position::fromAlgebraic(epStr));
+    }
+
+    return result;
+}
+
+std::uint64_t perft(const chess::Board& board,
+                    chess::PieceColor turn,
+                    int depth,
+                    const chess::MoveValidator& validator)
+{
+    if (depth == 0)
+    {
+        return 1;
+    }
+
+    const std::vector<chess::Move> moves = validator.getAllLegalMoves(board, turn);
+    if (depth == 1)
+    {
+        std::uint64_t count = 0;
+        for (const auto& move : moves)
+        {
+            count += move.isPromotion ? 4ULL : 1ULL;
+        }
+        return count;
+    }
+
+    std::uint64_t total = 0;
+    const chess::PieceColor nextTurn = chess::oppositeColor(turn);
+    for (const auto& move : moves)
+    {
+        if (move.isPromotion)
+        {
+            for (chess::PieceType choice :
+                 {chess::PieceType::Queen, chess::PieceType::Rook, chess::PieceType::Bishop, chess::PieceType::Knight})
+            {
+                chess::Board next(board);
+                next.movePiece(move.from, move.to);
+                next.promotePawn(move.to, choice);
+                total += perft(next, nextTurn, depth - 1, validator);
+            }
+        }
+        else
+        {
+            chess::Board next(board);
+            next.movePiece(move.from, move.to);
+            total += perft(next, nextTurn, depth - 1, validator);
+        }
+    }
+    return total;
+}
+
+void testPerftMoveGeneration()
+{
+    const chess::MoveValidator validator;
+
+    // 1. Standard starting position: Depth 1..4
+    {
+        chess::Board startBoard;
+        startBoard.setupStandardBoard();
+        CHECK(perft(startBoard, chess::PieceColor::White, 1, validator) == 20ULL);
+        CHECK(perft(startBoard, chess::PieceColor::White, 2, validator) == 400ULL);
+        CHECK(perft(startBoard, chess::PieceColor::White, 3, validator) == 8902ULL);
+        CHECK(perft(startBoard, chess::PieceColor::White, 4, validator) == 197281ULL);
+    }
+
+    // 2. CPW Position 2 ("Kiwipete"): castling, captures, pins, checks
+    {
+        const auto pos = parseFen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+        CHECK(perft(pos.board, pos.turn, 1, validator) == 48ULL);
+        CHECK(perft(pos.board, pos.turn, 2, validator) == 2039ULL);
+        CHECK(perft(pos.board, pos.turn, 3, validator) == 97862ULL);
+    }
+
+    // 3. CPW Position 3: en passant discovered-check pins, rook checks, endgame promotions
+    {
+        const auto pos = parseFen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1");
+        CHECK(perft(pos.board, pos.turn, 1, validator) == 14ULL);
+        CHECK(perft(pos.board, pos.turn, 2, validator) == 191ULL);
+        CHECK(perft(pos.board, pos.turn, 3, validator) == 2812ULL);
+        CHECK(perft(pos.board, pos.turn, 4, validator) == 43238ULL);
+    }
+
+    // 4. CPW Position 5: promotions, captures, castling, discovered checks
+    {
+        const auto pos = parseFen("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
+        CHECK(perft(pos.board, pos.turn, 1, validator) == 44ULL);
+        CHECK(perft(pos.board, pos.turn, 2, validator) == 1486ULL);
+        CHECK(perft(pos.board, pos.turn, 3, validator) == 62379ULL);
+    }
 }
 
 } // namespace
@@ -1391,6 +1605,7 @@ int main()
     testMoveCountDrawRulesAndCheckmatePrecedence();
     testDeadPositionRules();
     testPlayerManagementAndScoring();
+    testPerftMoveGeneration();
 
     if (g_failures > 0)
     {

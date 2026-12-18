@@ -193,6 +193,19 @@ void BoardController::clearSelection()
     m_legalDestinations.clear();
 }
 
+void BoardController::updateCheckIndicator(const Game& game)
+{
+    const GameStatus status = game.getStatus();
+    if (status == GameStatus::Check || status == GameStatus::Checkmate)
+    {
+        m_visualState.checkedKingSquare = game.getBoard().findKing(game.getCurrentTurn());
+    }
+    else
+    {
+        m_visualState.checkedKingSquare.reset();
+    }
+}
+
 const gui::BoardVisualState& BoardController::getVisualState() const
 {
     return m_visualState;

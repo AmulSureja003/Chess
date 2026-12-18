@@ -1,11 +1,6 @@
 #pragma once
 
-#include "engine/ChessTypes.hpp"
-#include "game/Game.hpp"
-#include "gui/GameplayHud.hpp"
-#include "gui/MainMenu.hpp"
-#include "gui/Renderer.hpp"
-#include "input/BoardController.hpp"
+#include "gui/AppSession.hpp"
 #include "input/InputHandler.hpp"
 #include "resources/ResourceManager.hpp"
 
@@ -16,13 +11,7 @@
 namespace chess::gui
 {
 
-enum class ApplicationScreen
-{
-    MainMenu,
-    Playing
-};
-
-// Owns the desktop window, engine instance, resources, menus, and main game loop
+// Owns the desktop window, assets, and main game loop
 class Application
 {
 public:
@@ -38,18 +27,12 @@ public:
 private:
     void processEvents();
     void update(float deltaSeconds);
-    void handleMenuEvent(const input::InputEvent& ev, sf::Vector2f viewPos);
-    void handleGameplayEvent(const input::InputEvent& ev, sf::Vector2f viewPos);
 
     sf::RenderWindow m_window;
     resources::ResourceManager m_resources;
     input::InputHandler m_input;
-    input::BoardController m_boardController;
-    MainMenu m_mainMenu;
-    GameplayHud m_hud;
-    Renderer m_renderer;
-    Game m_game;
-    ApplicationScreen m_screen = ApplicationScreen::MainMenu;
+    AppSession m_session;
+    bool m_isMinimized = false;
 };
 
 } // namespace chess::gui

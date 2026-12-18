@@ -1,11 +1,14 @@
 #include "game/Game.hpp"
+#include "gui/AppSession.hpp"
 #include "gui/Application.hpp"
 #include "gui/Button.hpp"
 #include "gui/GameplayHud.hpp"
 #include "gui/MainMenu.hpp"
+#include "gui/ModalDialog.hpp"
 #include "gui/Renderer.hpp"
 #include "input/BoardController.hpp"
 #include "input/InputHandler.hpp"
+#include "pieces/Piece.hpp"
 #include "resources/ResourceManager.hpp"
 
 #include <SFML/Graphics/Color.hpp>
@@ -546,6 +549,292 @@ void testGameplayHudAndLayout(const chess::resources::ResourceManager& resources
     CHECK(clickHudBtn(hud.getMainMenuButton()) == chess::gui::HudAction::MainMenu);
 }
 
+bool sendClick(chess::gui::AppSession& session, sf::Vector2f viewPos)
+{
+    const sf::Vector2i pt{static_cast<int>(viewPos.x), static_cast<int>(viewPos.y)};
+    if (session.handleInputEvent({chess::input::InputEventType::MouseMoved, pt}, viewPos))
+    {
+        return true;
+    }
+    if (session.handleInputEvent({chess::input::InputEventType::LeftPressed, pt}, viewPos))
+    {
+        return true;
+    }
+    return session.handleInputEvent({chess::input::InputEventType::LeftReleased, pt}, viewPos);
+}
+
+void testDialogsAndStateMachine(const chess::resources::ResourceManager& resources)
+{
+    chess::gui::AppSession session;
+    session.updateLayout({1024u, 720u});
+    sf::RenderTexture rt({1024u, 720u});
+
+    auto renderSession = [&]()
+    {
+        session.render(rt, resources);
+        rt.display();
+    };
+
+    // 1. MainMenu -> Exit Confirmation (cancel via Escape, confirm exits)
+    CHECK(session.getState() == chess::gui::AppState::MainMenu);
+    CHECK(!session.requestRestartConfirmation()); // Invalid transition from MainMenu
+    CHECK(!session.requestClaimDrawConfirmation());
+
+    sendClick(session, session.getMainMenu().getExitButton().getBounds().getCenter());
+    CHECK(session.getState() == chess::gui::AppState::Confirmation);
+    CHECK(session.getDialog().getType() == chess::gui::DialogType::ExitConfirmation);
+    CHECK(!session.requestExitConfirmation()); // Prevent duplicate dialog
+    renderSession();
+
+    session.handleInputEvent({chess::input::InputEventType::EscapePressed, {0, 0}}, {0.f, 0.f});
+    CHECK(session.getState() == chess::gui::AppState::MainMenu);
+    CHECK(!session.getDialog().isOpen());
+
+    sendClick(session, session.getMainMenu().getExitButton().getBounds().getCenter());
+    CHECK(sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter())); // Confirm Exit
+
+    // 2. MainMenu -> DifficultySelection -> Playing (Expert) & Restart Confirmation
+    chess::gui::AppSession session2;
+    session2.updateLayout({1024u, 720u});
+    sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::DifficultySelection);
+    sendClick(session2, session2.getMainMenu().getExpertButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::Playing);
+    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Expert);
+
+    // Play captures and king/rook moves, then arm a board selection
+    auto playSquareClick = [&](const chess::Position& sq)
+    {
+        sendClick(session2, session2.getRenderer().boardToPixelCenter(sq));
+    };
+    playSquareClick({6, 4});
+    playSquareClick({4, 4}); // e4
+    playSquareClick({1, 3});
+    playSquareClick({3, 3}); // d5
+    playSquareClick({4, 4});
+    playSquareClick({3, 3}); // exd5 (+1)
+    playSquareClick({0, 4});
+    playSquareClick({1, 3}); // Kd7 (revokes Black castling)
+    playSquareClick({7, 4}); // Select White King e1
+
+    // Click Restart Game -> Confirmation -> Cancel keeps match; Confirm resets everything
+    sendClick(session2, session2.getHud().getRestartButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::Confirmation);
+    CHECK(session2.getDialog().getType() == chess::gui::DialogType::RestartConfirmation);
+    sendClick(session2, session2.getDialog().getSecondaryButton().getBounds().getCenter()); // Cancel
+    CHECK(session2.getState() == chess::gui::AppState::Playing);
+    CHECK(session2.getGame().getPlayer1().getScore() == 1);
+
+    sendClick(session2, session2.getHud().getRestartButton().getBounds().getCenter());
+    sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter()); // Confirm Restart
+    CHECK(session2.getState() == chess::gui::AppState::Playing);
+    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Expert);
+    CHECK(session2.getGame().getCurrentTurn() == chess::PieceColor::White);
+    CHECK(session2.getGame().getPlayer1().getScore() == 0);
+    CHECK(session2.getGame().getPlayer2().getScore() == 0);
+    CHECK(session2.getGame().getPlayer1().getCapturedPieces().empty());
+    CHECK(session2.getGame().getBoard().getTotalPieceCount() == 32);
+    CHECK(session2.getGame().getBoard().canCastle(chess::PieceColor::White, true));
+    CHECK(session2.getGame().getBoard().canCastle(chess::PieceColor::Black, true));
+    CHECK(session2.getGame().getHalfMoveClock() == 0);
+    CHECK(session2.getGame().getCurrentPositionCount() == 1);
+    CHECK(!session2.getBoardController().getVisualState().selectedSquare.has_value());
+
+    // 3. Return to Main Menu Confirmation
+    sendClick(session2, session2.getHud().getMainMenuButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::Confirmation);
+    CHECK(session2.getDialog().getType() == chess::gui::DialogType::MainMenuConfirmation);
+    sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::MainMenu);
+
+    // 4. Eligible Draw Claim Dialog -> Game Over Dialog
+    sendClick(session2, session2.getMainMenu().getPlayButton().getBounds().getCenter());
+    sendClick(session2, session2.getMainMenu().getEasyButton().getBounds().getCenter());
+    for (int i = 0; i < 2; ++i)
+    {
+        playSquareClick({7, 6}); playSquareClick({5, 5});
+        playSquareClick({0, 6}); playSquareClick({2, 5});
+        playSquareClick({5, 5}); playSquareClick({7, 6});
+        playSquareClick({2, 5}); playSquareClick({0, 6});
+    }
+    CHECK(session2.getHud().isClaimDrawVisible());
+    sendClick(session2, session2.getHud().getClaimDrawButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::Confirmation);
+    CHECK(session2.getDialog().getType() == chess::gui::DialogType::ClaimDrawConfirmation);
+    sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::GameOver);
+    CHECK(session2.getDialog().getType() == chess::gui::DialogType::GameOver);
+    CHECK(session2.getGame().getDrawReason() == chess::DrawReason::ThreefoldRepetition);
+
+    // Game Over Restart resets directly into Playing
+    sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter());
+    CHECK(session2.getState() == chess::gui::AppState::Playing);
+    CHECK(session2.getGame().getDifficulty() == chess::Difficulty::Easy);
+
+    // 5. Pawn Promotion Dialog (cannot dismiss via Escape, blocks board, promotes piece)
+    const std::pair<chess::Position, chess::Position> promoMoves[] = {
+        {{6, 1}, {4, 1}}, {{1, 0}, {3, 0}},
+        {{4, 1}, {3, 0}}, {{0, 1}, {2, 2}},
+        {{3, 0}, {2, 0}}, {{2, 2}, {4, 1}},
+        {{2, 0}, {1, 1}}, {{4, 1}, {3, 3}},
+        {{1, 1}, {0, 0}}
+    };
+    for (const auto& [from, to] : promoMoves)
+    {
+        playSquareClick(from);
+        playSquareClick(to);
+    }
+    CHECK(session2.getState() == chess::gui::AppState::Promotion);
+    CHECK(session2.getDialog().getType() == chess::gui::DialogType::Promotion);
+    session2.handleInputEvent({chess::input::InputEventType::EscapePressed, {0, 0}}, {0.f, 0.f});
+    CHECK(session2.getState() == chess::gui::AppState::Promotion); // Escape cannot cancel mandatory promotion
+    session2.render(rt, resources);
+    rt.display();
+
+    sendClick(session2, session2.getDialog().getPromotionButton(0).getBounds().getCenter()); // Queen
+    CHECK(session2.getState() == chess::gui::AppState::Playing);
+    const auto* promoted = session2.getGame().getBoard().getPiece({0, 0});
+    CHECK(promoted != nullptr && promoted->getType() == chess::PieceType::Queen);
+
+    // 6. Checkmate -> Game Over Dialog -> Main Menu
+    sendClick(session2, session2.getHud().getRestartButton().getBounds().getCenter());
+    sendClick(session2, session2.getDialog().getPrimaryButton().getBounds().getCenter());
+    playSquareClick({6, 5}); playSquareClick({5, 5});
+    playSquareClick({1, 4}); playSquareClick({3, 4});
+    playSquareClick({6, 6}); playSquareClick({4, 6});
+    playSquareClick({0, 3}); playSquareClick({4, 7});
+    CHECK(session2.getState() == chess::gui::AppState::GameOver);
+    CHECK(session2.getDialog().getType() == chess::gui::DialogType::GameOver);
+    session2.render(rt, resources);
+    rt.display();
+
+    sendClick(session2, session2.getDialog().getSecondaryButton().getBounds().getCenter()); // Main Menu
+    CHECK(session2.getState() == chess::gui::AppState::MainMenu);
+}
+
+void testPolishAndMultiSizeResponsiveness(const chess::resources::ResourceManager& resources)
+{
+    const sf::Font* font = resources.getFont("ui_bold");
+    CHECK(font != nullptr && font->isSmooth());
+
+    chess::gui::AppSession session;
+
+    // 1. Zero-size / minimized updateLayout must safely preserve previous valid geometry
+    session.updateLayout({1024u, 720u});
+    const float prevSqSize = session.getRenderer().getSquareSize();
+    session.updateLayout({0u, 0u});
+    CHECK(session.getRenderer().getSquareSize() == prevSqSize);
+
+    // 2. Test multiple window sizes (minimum, default, HD maximized, portrait)
+    for (const sf::Vector2u size : {sf::Vector2u{760u, 580u},
+                                    sf::Vector2u{1024u, 720u},
+                                    sf::Vector2u{1920u, 1080u},
+                                    sf::Vector2u{760u, 960u}})
+    {
+        session.updateLayout(size);
+        const auto& renderer = session.getRenderer();
+        const auto& hud = session.getHud();
+
+        const sf::FloatRect board = renderer.getBoardArea();
+        const sf::FloatRect sidebar = renderer.getSidebarArea();
+        const sf::FloatRect grid = renderer.getGridBounds();
+
+        CHECK(!board.findIntersection(sidebar).has_value());
+        CHECK(std::abs(grid.size.x - grid.size.y) < 0.001f);
+        CHECK(renderer.getSquareSize() > 0.f);
+        CHECK(rectInside(sidebar, hud.getStatusCardBounds()));
+        CHECK(rectInside(sidebar, hud.getPlayer1CardBounds()));
+        CHECK(rectInside(sidebar, hud.getPlayer2CardBounds()));
+        CHECK(rectInside(sidebar, hud.getRestartButton().getBounds()));
+        CHECK(rectInside(sidebar, hud.getMainMenuButton().getBounds()));
+
+        // Verify mouse-to-board coordinate mapping accuracy at this window size
+        for (int r : {0, 3, 7})
+        {
+            for (int c : {0, 4, 7})
+            {
+                const sf::Vector2f pt = renderer.boardToPixelCenter({r, c});
+                const auto mapped = renderer.pixelToBoard(pt);
+                CHECK(mapped.has_value() && *mapped == (chess::Position{r, c}));
+            }
+        }
+
+        sf::RenderTexture rt(size);
+        session.render(rt, resources);
+        rt.display();
+    }
+
+    // 3. King-in-check visual indicator + subtle transition updates
+    session.updateLayout({1024u, 720u});
+    sendClick(session, session.getMainMenu().getPlayButton().getBounds().getCenter());
+    session.update(0.05f);
+    sendClick(session, session.getMainMenu().getMediumButton().getBounds().getCenter());
+    session.update(0.30f);
+
+    auto playSq = [&](const chess::Position& sq)
+    {
+        sendClick(session, session.getRenderer().boardToPixelCenter(sq));
+    };
+    playSq({6, 4}); playSq({4, 4}); // 1. e4
+    playSq({1, 4}); playSq({3, 4}); // 1... e5
+    playSq({7, 3}); playSq({3, 7}); // 2. Qh5
+    playSq({1, 6}); playSq({2, 6}); // 2... g6
+    playSq({3, 7}); playSq({3, 4}); // 3. Qxe5+ (Black King at e8={0,4} is in Check)
+
+    CHECK(session.getGame().getStatus() == chess::GameStatus::Check);
+    CHECK(session.getBoardController().getVisualState().checkedKingSquare == (chess::Position{0, 4}));
+
+    sf::RenderTexture checkRt({1024u, 720u});
+    session.render(checkRt, resources);
+    checkRt.display();
+    const sf::Image checkImg = checkRt.getTexture().copyToImage();
+    const sf::FloatRect e8Rect = session.getRenderer().getSquareRect(0, 4);
+    const sf::Color innerCheckPixel = checkImg.getPixel({
+        static_cast<unsigned int>(e8Rect.position.x + e8Rect.size.x * 0.5f),
+        static_cast<unsigned int>(e8Rect.position.y + 4.f)
+    });
+    CHECK(innerCheckPixel == sf::Color(242, 242, 242));
+
+    // Resolve check (3... Qe7) -> check indicator clears
+    playSq({0, 3}); playSq({1, 4});
+    CHECK(session.getGame().getStatus() == chess::GameStatus::InProgress);
+    CHECK(!session.getBoardController().getVisualState().checkedKingSquare.has_value());
+
+    // 4. Missing-font & empty ResourceManager safety (renders without crashing)
+    {
+        chess::resources::ResourceManager emptyRes;
+        CHECK(!emptyRes.loadFont("missing_font", "nonexistent/font.ttf"));
+        CHECK(!emptyRes.getLastError().empty());
+        sf::RenderTexture fallbackRt({1024u, 720u});
+        session.render(fallbackRt, emptyRes);
+        fallbackRt.display();
+    }
+
+    // 5. ResourceManager clear/reload + repeated GUI restarts (10x)
+    {
+        chess::resources::ResourceManager reloadRes;
+        const auto assetsDir = chess::gui::Application::resolveAssetsDirectory({});
+        for (int cycle = 0; cycle < 3; ++cycle)
+        {
+            CHECK(chess::gui::Application::loadChessAssets(reloadRes, assetsDir));
+            CHECK(reloadRes.hasTexture("w_king") && reloadRes.hasFont("ui_bold"));
+            reloadRes.clear();
+            CHECK(!reloadRes.hasTexture("w_king") && !reloadRes.hasFont("ui_bold"));
+        }
+
+        for (int i = 0; i < 10; ++i)
+        {
+            playSq({6, 4});
+            playSq({4, 4});
+            sendClick(session, session.getHud().getRestartButton().getBounds().getCenter());
+            sendClick(session, session.getDialog().getPrimaryButton().getBounds().getCenter());
+            CHECK(session.getState() == chess::gui::AppState::Playing);
+            CHECK(session.getGame().getCurrentTurn() == chess::PieceColor::White);
+            CHECK(session.getGame().getBoard().isEmpty({4, 4}));
+        }
+    }
+}
+
 } // namespace
 
 int main(int /*argc*/, char* argv[])
@@ -603,6 +892,8 @@ int main(int /*argc*/, char* argv[])
     testButtonAndMainMenu(resources);
     testDifficultyHighlightModes(resources);
     testGameplayHudAndLayout(resources);
+    testDialogsAndStateMachine(resources);
+    testPolishAndMultiSizeResponsiveness(resources);
 
     if (g_failures > 0)
     {

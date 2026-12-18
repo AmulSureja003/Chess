@@ -3,6 +3,9 @@
 #include <SFML/Config.hpp>
 #include <SFML/Graphics/View.hpp>
 #include <SFML/System/Clock.hpp>
+#include <SFML/System/Sleep.hpp>
+#include <SFML/System/Time.hpp>
+#include <SFML/Window/ContextSettings.hpp>
 #include <SFML/Window/VideoMode.hpp>
 #include <SFML/Window/WindowEnums.hpp>
 
@@ -20,7 +23,16 @@ namespace
 
 constexpr unsigned int INITIAL_WINDOW_WIDTH = 1024u;
 constexpr unsigned int INITIAL_WINDOW_HEIGHT = 720u;
+constexpr unsigned int MIN_WINDOW_WIDTH = 760u;
+constexpr unsigned int MIN_WINDOW_HEIGHT = 580u;
 constexpr unsigned int TARGET_FPS = 60u;
+
+sf::ContextSettings createContextSettings()
+{
+    sf::ContextSettings settings;
+    settings.antiAliasingLevel = 4u;
+    return settings;
+}
 
 } // namespace
 
@@ -28,15 +40,12 @@ Application::Application(const std::filesystem::path& executablePath)
     : m_window(sf::VideoMode({INITIAL_WINDOW_WIDTH, INITIAL_WINDOW_HEIGHT}),
                "Chess",
                sf::Style::Default,
-               sf::State::Windowed)
-    , m_game(Difficulty::Medium)
+               sf::State::Windowed,
+               createContextSettings())
 {
+    m_window.setMinimumSize(sf::Vector2u{MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT});
     m_window.setFramerateLimit(TARGET_FPS);
-    const sf::Vector2u size = m_window.getSize();
-    m_renderer.updateLayout(size);
-    m_hud.updateLayout(m_renderer.getSidebarArea());
-    m_hud.syncWithGame(m_game);
-    m_mainMenu.updateLayout(size);
+    m_session.updateLayout(m_window.getSize());
 
     const std::filesystem::path assetsDir = resolveAssetsDirectory(executablePath);
     loadChessAssets(m_resources, assetsDir);
@@ -124,17 +133,15 @@ int Application::run()
             break;
         }
 
-        m_renderer.clear(m_window);
-        if (m_screen == ApplicationScreen::MainMenu)
+        // Avoid wasted GPU/CPU frames when minimized or zero-sized
+        if (m_isMinimized)
         {
-            m_mainMenu.render(m_window, m_resources.getFont("ui_bold"));
+            sf::sleep(sf::milliseconds(50));
+            continue;
         }
-        else
-        {
-            m_renderer.render(m_window, m_resources, m_game, m_boardController.getVisualState());
-            m_hud.render(m_window, m_resources, m_game);
-        }
-        m_renderer.display(m_window);
+
+        m_session.render(m_window, m_resources);
+        m_window.display();
     }
 
     return 0;
@@ -150,7 +157,7 @@ void Application::processEvents()
     }
 }
 
-void Application::update(float /*deltaSeconds*/)
+void Application::update(float deltaSeconds)
 {
     if (m_input.isCloseRequested())
     {
@@ -160,145 +167,40 @@ void Application::update(float /*deltaSeconds*/)
 
     if (const auto resizedSize = m_input.consumeResize())
     {
-        const unsigned int safeW = std::max(1u, resizedSize->x);
-        const unsigned int safeH = std::max(1u, resizedSize->y);
+        if (resizedSize->x == 0u || resizedSize->y == 0u)
+        {
+            m_isMinimized = true;
+            return;
+        }
+
+        m_isMinimized = false;
         const sf::FloatRect visibleArea(
             {0.f, 0.f},
-            {static_cast<float>(safeW), static_cast<float>(safeH)}
+            {static_cast<float>(resizedSize->x), static_cast<float>(resizedSize->y)}
         );
         m_window.setView(sf::View(visibleArea));
-        m_renderer.updateLayout({safeW, safeH});
-        m_hud.updateLayout(m_renderer.getSidebarArea());
-        m_mainMenu.updateLayout({safeW, safeH});
+        m_session.updateLayout(*resizedSize);
     }
+
+    const sf::Vector2u currentSize = m_window.getSize();
+    if (currentSize.x == 0u || currentSize.y == 0u)
+    {
+        m_isMinimized = true;
+        return;
+    }
+    m_isMinimized = false;
+
+    m_session.update(deltaSeconds);
 
     for (const auto& ev : m_input.getEvents())
     {
         const sf::Vector2f viewPos = m_window.mapPixelToCoords(ev.position);
-        if (m_screen == ApplicationScreen::MainMenu)
+        if (m_session.handleInputEvent(ev, viewPos))
         {
-            handleMenuEvent(ev, viewPos);
-            if (!m_window.isOpen())
-            {
-                return;
-            }
-        }
-        else
-        {
-            handleGameplayEvent(ev, viewPos);
-        }
-    }
-}
-
-void Application::handleMenuEvent(const input::InputEvent& ev, sf::Vector2f viewPos)
-{
-    switch (ev.type)
-    {
-    case input::InputEventType::MouseMoved:
-        m_mainMenu.handleMouseMove(viewPos);
-        break;
-    case input::InputEventType::LeftPressed:
-        m_mainMenu.handleLeftPress(viewPos);
-        break;
-    case input::InputEventType::LeftReleased:
-    {
-        const MenuAction action = m_mainMenu.handleLeftRelease(viewPos);
-        switch (action)
-        {
-        case MenuAction::StartEasy:
-            m_game.startNewGame(Difficulty::Easy);
-            m_boardController.clearSelection();
-            m_hud.syncWithGame(m_game);
-            m_screen = ApplicationScreen::Playing;
-            break;
-        case MenuAction::StartMedium:
-            m_game.startNewGame(Difficulty::Medium);
-            m_boardController.clearSelection();
-            m_hud.syncWithGame(m_game);
-            m_screen = ApplicationScreen::Playing;
-            break;
-        case MenuAction::StartExpert:
-            m_game.startNewGame(Difficulty::Expert);
-            m_boardController.clearSelection();
-            m_hud.syncWithGame(m_game);
-            m_screen = ApplicationScreen::Playing;
-            break;
-        case MenuAction::Exit:
             m_window.close();
-            break;
-        case MenuAction::None:
-            break;
-        }
-        break;
-    }
-    case input::InputEventType::EscapePressed:
-        m_mainMenu.handleEscape();
-        break;
-    case input::InputEventType::RightPressed:
-        break;
-    }
-}
-
-void Application::handleGameplayEvent(const input::InputEvent& ev, sf::Vector2f viewPos)
-{
-    switch (ev.type)
-    {
-    case input::InputEventType::LeftPressed:
-        if (m_renderer.getSidebarArea().contains(viewPos))
-        {
-            m_hud.handleLeftPress(viewPos);
-        }
-        else
-        {
-            m_boardController.handleLeftPress(viewPos, m_game, m_renderer);
-        }
-        break;
-    case input::InputEventType::MouseMoved:
-        m_hud.handleMouseMove(viewPos);
-        m_boardController.handleMouseMove(viewPos, m_game);
-        break;
-    case input::InputEventType::LeftReleased:
-    {
-        const HudAction action = m_hud.handleLeftRelease(viewPos);
-        if (action == HudAction::ClaimDraw)
-        {
-            if (m_game.canClaimThreefoldRepetition())
-            {
-                m_game.claimThreefoldRepetition();
-            }
-            else if (m_game.canClaimFiftyMoveRule())
-            {
-                m_game.claimFiftyMoveRule();
-            }
-            m_boardController.clearSelection();
-        }
-        else if (action == HudAction::RestartGame)
-        {
-            m_game.reset();
-            m_boardController.clearSelection();
-        }
-        else if (action == HudAction::MainMenu)
-        {
-            m_boardController.clearSelection();
-            m_mainMenu.resetToRoot();
-            m_screen = ApplicationScreen::MainMenu;
             return;
         }
-        else
-        {
-            m_boardController.handleLeftRelease(viewPos, m_game, m_renderer);
-        }
-        break;
     }
-    case input::InputEventType::RightPressed:
-        m_boardController.handleRightClick();
-        break;
-    case input::InputEventType::EscapePressed:
-        m_boardController.handleEscape();
-        break;
-    }
-
-    m_hud.syncWithGame(m_game);
 }
 
 } // namespace chess::gui

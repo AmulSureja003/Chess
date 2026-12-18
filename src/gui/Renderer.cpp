@@ -24,17 +24,22 @@ const sf::Color GRID_BORDER_COLOR(30, 30, 30);
 
 const sf::Color LIGHT_SQUARE_COLOR(216, 216, 216);
 const sf::Color DARK_SQUARE_COLOR(112, 112, 112);
+const sf::Color CHECK_SQUARE_TINT(26, 26, 26, 70);
+const sf::Color CHECK_OUTER_BORDER(24, 24, 24);
+const sf::Color CHECK_INNER_BORDER(242, 242, 242);
 const sf::Color SELECTED_SQUARE_TINT(245, 245, 245, 85);
 const sf::Color SELECTED_SQUARE_OUTLINE(40, 40, 40);
 const sf::Color LEGAL_MOVE_DOT_FILL(46, 46, 46, 145);
 const sf::Color LEGAL_MOVE_DOT_OUTLINE(235, 235, 235, 110);
 const sf::Color LEGAL_CAPTURE_RING_COLOR(34, 34, 34, 195);
+const sf::Color DRAG_SHADOW_TINT(0, 0, 0, 75);
 const sf::Color COORDINATE_TEXT_COLOR(204, 204, 204);
 
 void drawScaledPieceSprite(sf::RenderTarget& target,
                            const sf::Texture& texture,
                            sf::Vector2f centerPos,
-                           float targetSize)
+                           float targetSize,
+                           sf::Color tint = sf::Color::White)
 {
     const sf::Vector2u texSize = texture.getSize();
     if (texSize.x == 0 || texSize.y == 0)
@@ -50,6 +55,7 @@ void drawScaledPieceSprite(sf::RenderTarget& target,
                       static_cast<float>(texSize.y) * 0.5f});
     sprite.setScale({scale, scale});
     sprite.setPosition(centerPos);
+    sprite.setColor(tint);
     target.draw(sprite);
 }
 
@@ -57,8 +63,13 @@ void drawScaledPieceSprite(sf::RenderTarget& target,
 
 void Renderer::updateLayout(sf::Vector2u windowSize)
 {
-    const float width = static_cast<float>(std::max(1u, windowSize.x));
-    const float height = static_cast<float>(std::max(1u, windowSize.y));
+    if (windowSize.x == 0u || windowSize.y == 0u)
+    {
+        return;
+    }
+
+    const float width = static_cast<float>(windowSize.x);
+    const float height = static_cast<float>(windowSize.y);
     constexpr float padding = 20.f;
 
     if (width >= height * 1.15f)
@@ -243,6 +254,31 @@ void Renderer::drawBoardSquares(sf::RenderTarget& target,
         }
     }
 
+    if (visualState.checkedKingSquare.has_value() && visualState.checkedKingSquare->isValid())
+    {
+        const sf::FloatRect chkRect =
+            getSquareRect(visualState.checkedKingSquare->row, visualState.checkedKingSquare->col);
+
+        sf::RectangleShape checkFill({chkRect.size.x, chkRect.size.y});
+        checkFill.setPosition(chkRect.position);
+        checkFill.setFillColor(CHECK_SQUARE_TINT);
+        target.draw(checkFill);
+
+        sf::RectangleShape outerCheck({chkRect.size.x - 4.f, chkRect.size.y - 4.f});
+        outerCheck.setPosition({chkRect.position.x + 2.f, chkRect.position.y + 2.f});
+        outerCheck.setFillColor(sf::Color::Transparent);
+        outerCheck.setOutlineColor(CHECK_OUTER_BORDER);
+        outerCheck.setOutlineThickness(2.f);
+        target.draw(outerCheck);
+
+        sf::RectangleShape innerCheck({chkRect.size.x - 10.f, chkRect.size.y - 10.f});
+        innerCheck.setPosition({chkRect.position.x + 5.f, chkRect.position.y + 5.f});
+        innerCheck.setFillColor(sf::Color::Transparent);
+        innerCheck.setOutlineColor(CHECK_INNER_BORDER);
+        innerCheck.setOutlineThickness(2.f);
+        target.draw(innerCheck);
+    }
+
     if (visualState.selectedSquare.has_value() && visualState.selectedSquare->isValid())
     {
         const sf::FloatRect selRect =
@@ -310,8 +346,8 @@ void Renderer::drawCoordinates(sf::RenderTarget& target, const sf::Font* font) c
         fileText.setFillColor(COORDINATE_TEXT_COLOR);
         fileText.setOrigin(fileText.getLocalBounds().getCenter());
         fileText.setPosition({
-            m_gridBounds.position.x + ((static_cast<float>(i) + 0.5f) * m_squareSize),
-            m_gridBounds.position.y + m_gridBounds.size.y + (m_coordMargin * 0.5f)
+            std::floor(m_gridBounds.position.x + ((static_cast<float>(i) + 0.5f) * m_squareSize)),
+            std::floor(m_gridBounds.position.y + m_gridBounds.size.y + (m_coordMargin * 0.5f))
         });
         target.draw(fileText);
 
@@ -320,8 +356,8 @@ void Renderer::drawCoordinates(sf::RenderTarget& target, const sf::Font* font) c
         rankText.setFillColor(COORDINATE_TEXT_COLOR);
         rankText.setOrigin(rankText.getLocalBounds().getCenter());
         rankText.setPosition({
-            m_gridBounds.position.x - (m_coordMargin * 0.5f),
-            m_gridBounds.position.y + ((static_cast<float>(i) + 0.5f) * m_squareSize)
+            std::floor(m_gridBounds.position.x - (m_coordMargin * 0.5f)),
+            std::floor(m_gridBounds.position.y + ((static_cast<float>(i) + 0.5f) * m_squareSize))
         });
         target.draw(rankText);
     }
@@ -388,8 +424,12 @@ void Renderer::drawDraggedPiece(sf::RenderTarget& target,
         return;
     }
 
-    // Slightly larger scale while lifted for clear drag feedback
-    drawScaledPieceSprite(target, *texture, visualState.dragCursorPos, m_squareSize * 0.90f);
+    // Soft drop shadow beneath lifted piece for smooth tactile drag feedback
+    const float liftedSize = m_squareSize * 0.92f;
+    const sf::Vector2f shadowOffset(m_squareSize * 0.05f, m_squareSize * 0.07f);
+    drawScaledPieceSprite(
+        target, *texture, visualState.dragCursorPos + shadowOffset, liftedSize, DRAG_SHADOW_TINT);
+    drawScaledPieceSprite(target, *texture, visualState.dragCursorPos, liftedSize);
 }
 
 } // namespace chess::gui

@@ -27,6 +27,7 @@ public:
     void handleEscape();
 
     void clearSelection();
+    void updateCheckIndicator(const Game& game);
 
     const gui::BoardVisualState& getVisualState() const;
     const std::vector<Position>& getSelectedLegalDestinations() const;

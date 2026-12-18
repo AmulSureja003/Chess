@@ -5,6 +5,7 @@
 #include <SFML/Graphics/Text.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace chess::gui
@@ -151,7 +152,9 @@ void Button::render(sf::RenderTarget& target, const sf::Font* font) const
     sf::Text text(*font, m_label, charSize);
     text.setFillColor(pal.text);
     text.setOrigin(text.getLocalBounds().getCenter());
-    text.setPosition(m_bounds.getCenter());
+    const float pressOffsetY = (getVisualState() == ButtonState::Pressed) ? 1.f : 0.f;
+    text.setPosition({std::floor(m_bounds.getCenter().x),
+                      std::floor(m_bounds.getCenter().y + pressOffsetY)});
     target.draw(text);
 }
 

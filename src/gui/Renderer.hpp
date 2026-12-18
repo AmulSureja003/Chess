@@ -20,6 +20,7 @@ namespace chess::gui
 struct BoardVisualState
 {
     std::optional<Position> selectedSquare;
+    std::optional<Position> checkedKingSquare;
     std::vector<Position> legalMoveHighlights;
     std::vector<Position> legalCaptureHighlights;
     std::optional<Position> draggingFrom;

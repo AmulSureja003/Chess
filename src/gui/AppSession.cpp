@@ -1,0 +1,505 @@
+#include "gui/AppSession.hpp"
+
+#include <SFML/Graphics/Color.hpp>
+#include <SFML/Graphics/RectangleShape.hpp>
+
+#include <algorithm>
+#include <optional>
+#include <string>
+
+namespace chess::gui
+{
+
+AppSession::AppSession()
+    : m_game(Difficulty::Medium)
+{
+    updateLayout({1024u, 720u});
+    m_hud.syncWithGame(m_game);
+}
+
+void AppSession::updateLayout(sf::Vector2u windowSize)
+{
+    if (windowSize.x == 0u || windowSize.y == 0u)
+    {
+        return;
+    }
+
+    m_windowSize = windowSize;
+    m_renderer.updateLayout(windowSize);
+    m_hud.updateLayout(m_renderer.getSidebarArea());
+    m_mainMenu.updateLayout(windowSize);
+    m_dialog.updateLayout(windowSize);
+}
+
+void AppSession::update(float deltaSeconds)
+{
+    if (m_transitionAlpha > 0.f)
+    {
+        m_transitionAlpha = std::max(0.f, m_transitionAlpha - (deltaSeconds * 4.5f));
+    }
+}
+
+bool AppSession::handleInputEvent(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    switch (m_state)
+    {
+    case AppState::MainMenu:
+    case AppState::DifficultySelection:
+        return handleMenuInput(ev, viewPos);
+    case AppState::Playing:
+        handlePlayingInput(ev, viewPos);
+        return false;
+    case AppState::Promotion:
+    case AppState::Confirmation:
+    case AppState::GameOver:
+        return handleDialogInput(ev, viewPos);
+    }
+    return false;
+}
+
+void AppSession::render(sf::RenderTarget& target,
+                        const resources::ResourceManager& resources) const
+{
+    m_renderer.clear(target);
+
+    if (m_state == AppState::MainMenu ||
+        m_state == AppState::DifficultySelection ||
+        (m_state == AppState::Confirmation &&
+         (m_confirmationReturnState == AppState::MainMenu ||
+          m_confirmationReturnState == AppState::DifficultySelection)))
+    {
+        m_mainMenu.render(target, resources.getFont("ui_bold"));
+    }
+    else
+    {
+        m_renderer.render(target, resources, m_game, m_boardController.getVisualState());
+        m_hud.render(target, resources, m_game);
+    }
+
+    if (m_dialog.isOpen())
+    {
+        m_dialog.render(target, resources);
+    }
+
+    if (m_transitionAlpha > 0.005f)
+    {
+        const auto alpha = static_cast<std::uint8_t>(std::clamp(m_transitionAlpha * 255.f, 0.f, 255.f));
+        sf::RectangleShape fadeOverlay(
+            {static_cast<float>(m_windowSize.x), static_cast<float>(m_windowSize.y)});
+        fadeOverlay.setPosition({0.f, 0.f});
+        fadeOverlay.setFillColor(sf::Color(34, 34, 34, alpha));
+        target.draw(fadeOverlay);
+    }
+}
+
+bool AppSession::requestRestartConfirmation()
+{
+    if (m_state != AppState::Playing || m_dialog.isOpen())
+    {
+        return false;
+    }
+    if (!m_dialog.openRestartConfirmation())
+    {
+        return false;
+    }
+    m_confirmationReturnState = AppState::Playing;
+    m_boardController.setModalDialogOpen(true);
+    m_state = AppState::Confirmation;
+    return true;
+}
+
+bool AppSession::requestMainMenuConfirmation()
+{
+    if (m_state != AppState::Playing || m_dialog.isOpen())
+    {
+        return false;
+    }
+    if (!m_dialog.openMainMenuConfirmation())
+    {
+        return false;
+    }
+    m_confirmationReturnState = AppState::Playing;
+    m_boardController.setModalDialogOpen(true);
+    m_state = AppState::Confirmation;
+    return true;
+}
+
+bool AppSession::requestExitConfirmation()
+{
+    if ((m_state != AppState::MainMenu && m_state != AppState::DifficultySelection) ||
+        m_dialog.isOpen())
+    {
+        return false;
+    }
+    if (!m_dialog.openExitConfirmation())
+    {
+        return false;
+    }
+    m_confirmationReturnState = m_state;
+    m_state = AppState::Confirmation;
+    return true;
+}
+
+bool AppSession::requestClaimDrawConfirmation()
+{
+    if (m_state != AppState::Playing || m_dialog.isOpen())
+    {
+        return false;
+    }
+
+    const bool canThreefold = m_game.canClaimThreefoldRepetition();
+    const bool canFiftyMove = m_game.canClaimFiftyMoveRule();
+    if (!canThreefold && !canFiftyMove)
+    {
+        return false;
+    }
+
+    std::string reason = "Claim a draw by ";
+    if (canThreefold && canFiftyMove)
+    {
+        reason += "Threefold Repetition or Fifty-Move Rule?";
+    }
+    else if (canThreefold)
+    {
+        reason += "Threefold Repetition?";
+    }
+    else
+    {
+        reason += "Fifty-Move Rule?";
+    }
+
+    if (!m_dialog.openClaimDrawConfirmation(reason))
+    {
+        return false;
+    }
+
+    m_confirmationReturnState = AppState::Playing;
+    m_boardController.setModalDialogOpen(true);
+    m_state = AppState::Confirmation;
+    return true;
+}
+
+AppState AppSession::getState() const
+{
+    return m_state;
+}
+
+const Game& AppSession::getGame() const
+{
+    return m_game;
+}
+
+const MainMenu& AppSession::getMainMenu() const
+{
+    return m_mainMenu;
+}
+
+const GameplayHud& AppSession::getHud() const
+{
+    return m_hud;
+}
+
+const ModalDialog& AppSession::getDialog() const
+{
+    return m_dialog;
+}
+
+const Renderer& AppSession::getRenderer() const
+{
+    return m_renderer;
+}
+
+const input::BoardController& AppSession::getBoardController() const
+{
+    return m_boardController;
+}
+
+bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    switch (ev.type)
+    {
+    case input::InputEventType::MouseMoved:
+        m_mainMenu.handleMouseMove(viewPos);
+        break;
+    case input::InputEventType::LeftPressed:
+        m_mainMenu.handleLeftPress(viewPos);
+        break;
+    case input::InputEventType::LeftReleased:
+    {
+        const AppState previousState = m_state;
+        const MenuAction action = m_mainMenu.handleLeftRelease(viewPos);
+        m_state = (m_mainMenu.getCurrentView() == MenuView::DifficultySelect)
+                      ? AppState::DifficultySelection
+                      : AppState::MainMenu;
+        if (m_state != previousState && action == MenuAction::None)
+        {
+            m_transitionAlpha = 0.45f;
+        }
+
+        switch (action)
+        {
+        case MenuAction::StartEasy:
+            startNewGame(Difficulty::Easy);
+            break;
+        case MenuAction::StartMedium:
+            startNewGame(Difficulty::Medium);
+            break;
+        case MenuAction::StartExpert:
+            startNewGame(Difficulty::Expert);
+            break;
+        case MenuAction::Exit:
+            requestExitConfirmation();
+            break;
+        case MenuAction::None:
+            break;
+        }
+        break;
+    }
+    case input::InputEventType::EscapePressed:
+    {
+        const AppState previousState = m_state;
+        m_mainMenu.handleEscape();
+        m_state = (m_mainMenu.getCurrentView() == MenuView::DifficultySelect)
+                      ? AppState::DifficultySelection
+                      : AppState::MainMenu;
+        if (m_state != previousState)
+        {
+            m_transitionAlpha = 0.45f;
+        }
+        break;
+    }
+    case input::InputEventType::RightPressed:
+        break;
+    }
+    return false;
+}
+
+void AppSession::handlePlayingInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    switch (ev.type)
+    {
+    case input::InputEventType::LeftPressed:
+        if (m_renderer.getSidebarArea().contains(viewPos))
+        {
+            m_hud.handleLeftPress(viewPos);
+        }
+        else
+        {
+            m_boardController.handleLeftPress(viewPos, m_game, m_renderer);
+            syncPostBoardAction();
+        }
+        break;
+    case input::InputEventType::MouseMoved:
+        m_hud.handleMouseMove(viewPos);
+        m_boardController.handleMouseMove(viewPos, m_game);
+        break;
+    case input::InputEventType::LeftReleased:
+    {
+        const HudAction action = m_hud.handleLeftRelease(viewPos);
+        if (action == HudAction::ClaimDraw)
+        {
+            requestClaimDrawConfirmation();
+            return;
+        }
+        if (action == HudAction::RestartGame)
+        {
+            requestRestartConfirmation();
+            return;
+        }
+        if (action == HudAction::MainMenu)
+        {
+            requestMainMenuConfirmation();
+            return;
+        }
+
+        m_boardController.handleLeftRelease(viewPos, m_game, m_renderer);
+        syncPostBoardAction();
+        break;
+    }
+    case input::InputEventType::RightPressed:
+        m_boardController.handleRightClick();
+        break;
+    case input::InputEventType::EscapePressed:
+        m_boardController.handleEscape();
+        break;
+    }
+}
+
+bool AppSession::handleDialogInput(const input::InputEvent& ev, sf::Vector2f viewPos)
+{
+    DialogResult result = DialogResult::None;
+
+    switch (ev.type)
+    {
+    case input::InputEventType::MouseMoved:
+        m_dialog.handleMouseMove(viewPos);
+        return false;
+    case input::InputEventType::LeftPressed:
+        m_dialog.handleLeftPress(viewPos);
+        return false;
+    case input::InputEventType::LeftReleased:
+        result = m_dialog.handleLeftRelease(viewPos);
+        break;
+    case input::InputEventType::EscapePressed:
+        result = m_dialog.handleEscape();
+        break;
+    case input::InputEventType::RightPressed:
+        return false;
+    }
+
+    if (result == DialogResult::None)
+    {
+        return false;
+    }
+
+    // Handle Pawn Promotion choices
+    if (m_state == AppState::Promotion)
+    {
+        std::optional<PieceType> promoChoice;
+        switch (result)
+        {
+        case DialogResult::PromoteQueen:
+            promoChoice = PieceType::Queen;
+            break;
+        case DialogResult::PromoteRook:
+            promoChoice = PieceType::Rook;
+            break;
+        case DialogResult::PromoteBishop:
+            promoChoice = PieceType::Bishop;
+            break;
+        case DialogResult::PromoteKnight:
+            promoChoice = PieceType::Knight;
+            break;
+        default:
+            break;
+        }
+
+        if (promoChoice.has_value() && m_game.completePromotion(*promoChoice))
+        {
+            m_dialog.close();
+            m_boardController.setModalDialogOpen(false);
+            m_boardController.updateCheckIndicator(m_game);
+            m_hud.syncWithGame(m_game);
+            if (m_game.isGameOver())
+            {
+                m_dialog.openGameOver(m_game);
+                m_boardController.setModalDialogOpen(true);
+                m_state = AppState::GameOver;
+            }
+            else
+            {
+                m_state = AppState::Playing;
+            }
+        }
+        return false;
+    }
+
+    // Handle Confirmations and Game Over dialog actions
+    switch (result)
+    {
+    case DialogResult::Cancelled:
+        m_dialog.close();
+        m_boardController.setModalDialogOpen(false);
+        m_state = m_confirmationReturnState;
+        break;
+    case DialogResult::ConfirmExit:
+        m_dialog.close();
+        return true;
+    case DialogResult::ConfirmRestart:
+    case DialogResult::GameOverRestart:
+        restartCurrentGame();
+        break;
+    case DialogResult::ConfirmMainMenu:
+    case DialogResult::GameOverMainMenu:
+        returnToMainMenu();
+        break;
+    case DialogResult::ConfirmClaimDraw:
+    {
+        bool claimed = false;
+        if (m_game.canClaimThreefoldRepetition())
+        {
+            claimed = m_game.claimThreefoldRepetition();
+        }
+        else if (m_game.canClaimFiftyMoveRule())
+        {
+            claimed = m_game.claimFiftyMoveRule();
+        }
+        m_dialog.close();
+        m_hud.syncWithGame(m_game);
+        if (claimed && m_game.isGameOver())
+        {
+            m_dialog.openGameOver(m_game);
+            m_boardController.setModalDialogOpen(true);
+            m_state = AppState::GameOver;
+        }
+        else
+        {
+            m_boardController.setModalDialogOpen(false);
+            m_state = AppState::Playing;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+
+    return false;
+}
+
+void AppSession::startNewGame(Difficulty difficulty)
+{
+    m_dialog.close();
+    m_game.startNewGame(difficulty);
+    m_boardController.clearSelection();
+    m_boardController.updateCheckIndicator(m_game);
+    m_boardController.setModalDialogOpen(false);
+    m_hud.syncWithGame(m_game);
+    m_transitionAlpha = 0.55f;
+    m_state = AppState::Playing;
+}
+
+void AppSession::restartCurrentGame()
+{
+    m_dialog.close();
+    m_game.reset();
+    m_boardController.clearSelection();
+    m_boardController.updateCheckIndicator(m_game);
+    m_boardController.setModalDialogOpen(false);
+    m_hud.syncWithGame(m_game);
+    m_transitionAlpha = 0.45f;
+    m_state = AppState::Playing;
+}
+
+void AppSession::returnToMainMenu()
+{
+    m_dialog.close();
+    m_boardController.clearSelection();
+    m_boardController.updateCheckIndicator(m_game);
+    m_boardController.setModalDialogOpen(false);
+    m_mainMenu.resetToRoot();
+    m_transitionAlpha = 0.55f;
+    m_state = AppState::MainMenu;
+}
+
+void AppSession::syncPostBoardAction()
+{
+    m_boardController.updateCheckIndicator(m_game);
+    m_hud.syncWithGame(m_game);
+
+    if (m_game.hasPendingPromotion())
+    {
+        m_dialog.openPromotion(m_game.getCurrentTurn());
+        m_boardController.setModalDialogOpen(true);
+        m_state = AppState::Promotion;
+        return;
+    }
+
+    if (m_game.isGameOver())
+    {
+        m_dialog.openGameOver(m_game);
+        m_boardController.setModalDialogOpen(true);
+        m_state = AppState::GameOver;
+    }
+}
+
+} // namespace chess::gui
