@@ -239,9 +239,9 @@ void GameHistoryScreen::render(sf::RenderTarget& target, const sf::Font* font) c
                 std::string line1Text =
                     rec.gameId +
                     "  |  " + gameModeDisplayName(rec.gameMode);
-                if (rec.gameMode == GameMode::SinglePlayer)
+                if (rec.gameMode == GameMode::SinglePlayer && rec.difficulty.has_value())
                 {
-                    line1Text += "  |  " + difficultyDisplayName(rec.difficulty);
+                    line1Text += "  |  " + difficultyDisplayName(*rec.difficulty);
                 }
                 line1Text += "  |  " + rec.completedAt;
                 sf::Text line1(*font, line1Text, 12);

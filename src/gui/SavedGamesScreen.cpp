@@ -231,9 +231,9 @@ void SavedGamesScreen::render(sf::RenderTarget& target, const sf::Font* font) co
                 std::string topLine =
                     "Saved: " + save.savedAt +
                     "  |  " + gameModeDisplayName(save.gameMode);
-                if (save.gameMode == GameMode::SinglePlayer)
+                if (save.gameMode == GameMode::SinglePlayer && save.difficulty.has_value())
                 {
-                    topLine += "  |  " + difficultyDisplayName(save.difficulty);
+                    topLine += "  |  " + difficultyDisplayName(*save.difficulty);
                 }
                 if (save.status == GameStatus::Check)
                 {

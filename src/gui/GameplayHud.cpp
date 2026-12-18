@@ -206,8 +206,8 @@ void GameplayHud::render(sf::RenderTarget& target,
         const float leftX = m_statusCard.position.x + 12.f;
 
         const std::string headerLine =
-            game.isSinglePlayer()
-                ? ("Single Player  |  " + difficultyLabel(game.getDifficulty()))
+            (game.isSinglePlayer() && game.getDifficulty().has_value())
+                ? ("Single Player  |  " + difficultyLabel(*game.getDifficulty()))
                 : "Multiplayer";
         sf::Text modeText(*font, headerLine, lineSize);
         modeText.setFillColor(SECONDARY_TEXT_COLOR);

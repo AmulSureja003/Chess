@@ -91,7 +91,7 @@ private:
     void openNotification(const std::string& title,
                           const std::string& message,
                           AppState returnState);
-    void startNewGame(Difficulty difficulty, GameMode mode);
+    void startNewGame(GameMode mode, std::optional<Difficulty> difficulty = std::nullopt);
     void restartCurrentGame();
     void returnToMainMenu();
     void handleSaveAction();

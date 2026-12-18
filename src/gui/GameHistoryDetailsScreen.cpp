@@ -180,9 +180,9 @@ void GameHistoryDetailsScreen::render(sf::RenderTarget& target, const sf::Font* 
                        : drawReasonDisplayName(m_record.drawReason));
 
         std::string row1Text = "Mode: " + gameModeDisplayName(m_record.gameMode);
-        if (m_record.gameMode == GameMode::SinglePlayer)
+        if (m_record.gameMode == GameMode::SinglePlayer && m_record.difficulty.has_value())
         {
-            row1Text += "   |   Difficulty: " + difficultyDisplayName(m_record.difficulty);
+            row1Text += "   |   Difficulty: " + difficultyDisplayName(*m_record.difficulty);
         }
         row1Text += "   |   " + m_record.completedAt;
 

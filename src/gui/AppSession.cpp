@@ -365,20 +365,19 @@ bool AppSession::handleMenuInput(const input::InputEvent& ev, sf::Vector2f viewP
             m_transitionAlpha = 0.45f;
         }
 
-        const GameMode selectedMode = m_mainMenu.getSelectedMode();
         switch (action)
         {
         case MenuAction::StartMultiplayer:
-            startNewGame(Difficulty::Easy, GameMode::Multiplayer);
+            startNewGame(GameMode::Multiplayer);
             break;
         case MenuAction::StartEasy:
-            startNewGame(Difficulty::Easy, selectedMode);
+            startNewGame(GameMode::SinglePlayer, Difficulty::Easy);
             break;
         case MenuAction::StartMedium:
-            startNewGame(Difficulty::Medium, selectedMode);
+            startNewGame(GameMode::SinglePlayer, Difficulty::Medium);
             break;
         case MenuAction::StartExpert:
-            startNewGame(Difficulty::Expert, selectedMode);
+            startNewGame(GameMode::SinglePlayer, Difficulty::Expert);
             break;
         case MenuAction::OpenLoadGame:
             openSavedGamesScreen();
@@ -901,10 +900,10 @@ void AppSession::openNotification(const std::string& title,
     }
 }
 
-void AppSession::startNewGame(Difficulty difficulty, GameMode mode)
+void AppSession::startNewGame(GameMode mode, std::optional<Difficulty> difficulty)
 {
     m_dialog.close();
-    m_controller.startNewGame(difficulty, mode);
+    m_controller.startNewGame(mode, difficulty);
     m_boardController.clearSelection();
     m_boardController.updateCheckIndicator(m_controller.getGame());
     m_boardController.setModalDialogOpen(false);

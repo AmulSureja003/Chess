@@ -38,7 +38,6 @@ public:
 
     void resetToRoot();
     MenuView getCurrentView() const;
-    GameMode getSelectedMode() const;
 
     void updateLayout(sf::Vector2u windowSize);
 
@@ -67,7 +66,6 @@ private:
     void resetAllButtons();
 
     MenuView m_view = MenuView::Root;
-    GameMode m_selectedMode = GameMode::Multiplayer;
     sf::FloatRect m_cardBounds{{0.f, 0.f}, {0.f, 0.f}};
 
     Button m_playButton;
