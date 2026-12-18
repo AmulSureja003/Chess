@@ -1,4 +1,4 @@
-# Build artifacts, distribution packages, and tool caches
+# Build artifacts, CMake outputs, and test logs
 /.cache/
 /build/
 /dist/
@@ -7,8 +7,11 @@ cmake-build-*/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
+CTestTestfile.cmake
 compile_commands.json
 Makefile
+Testing/
+*.log
 
 # Compiled binaries and libraries
 *.exe
@@ -23,9 +26,18 @@ Makefile
 *.ilk
 *.exp
 
-# IDE and editor folders
+# Release archives
+*.zip
+*.tar.gz
+*.7z
+
+# IDE, editor, and OS temporary files
 .vs/
 .vscode/
 .idea/
 *.user
 *.suo
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

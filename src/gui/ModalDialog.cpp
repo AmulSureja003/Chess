@@ -62,6 +62,7 @@ std::string formatDrawReason(DrawReason reason)
 ModalDialog::ModalDialog()
     : m_primaryButton({}, "Confirm")
     , m_secondaryButton({}, "Cancel")
+    , m_tertiaryButton({}, "Cancel")
     , m_promotionButtons{{
           Button({}, "Queen"),
           Button({}, "Rook"),
@@ -81,6 +82,12 @@ DialogType ModalDialog::getType() const
     return m_type;
 }
 
+bool ModalDialog::hasThreeButtons() const
+{
+    return m_type == DialogType::UnfinishedExitConfirmation ||
+           m_type == DialogType::UnfinishedMainMenuConfirmation;
+}
+
 bool ModalDialog::openPromotion(PieceColor playerColor)
 {
     if (isOpen())
@@ -96,11 +103,11 @@ bool ModalDialog::openPromotion(PieceColor playerColor)
                     : "Player 2 (Black): Choose promotion piece";
     m_scoresLine.clear();
 
-    for (std::size_t i = 0; i < m_promotionButtons.size(); ++i)
+    for (auto& btn : m_promotionButtons)
     {
-        m_promotionButtons[i].setLabel("");
-        m_promotionButtons[i].resetInteraction();
-        m_promotionButtons[i].setEnabled(true);
+        btn.setLabel("");
+        btn.resetInteraction();
+        btn.setEnabled(true);
     }
 
     updateLayout(m_windowSize);
@@ -120,6 +127,8 @@ bool ModalDialog::openRestartConfirmation()
     m_scoresLine.clear();
     m_primaryButton.setLabel("Restart");
     m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
     m_primaryButton.resetInteraction();
     m_secondaryButton.resetInteraction();
     updateLayout(m_windowSize);
@@ -139,6 +148,8 @@ bool ModalDialog::openExitConfirmation()
     m_scoresLine.clear();
     m_primaryButton.setLabel("Exit");
     m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
     m_primaryButton.resetInteraction();
     m_secondaryButton.resetInteraction();
     updateLayout(m_windowSize);
@@ -158,6 +169,121 @@ bool ModalDialog::openMainMenuConfirmation()
     m_scoresLine.clear();
     m_primaryButton.setLabel("Main Menu");
     m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
+    m_primaryButton.resetInteraction();
+    m_secondaryButton.resetInteraction();
+    updateLayout(m_windowSize);
+    return true;
+}
+
+bool ModalDialog::openUnfinishedExitConfirmation(bool canSave)
+{
+    if (isOpen())
+    {
+        return false;
+    }
+
+    m_type = DialogType::UnfinishedExitConfirmation;
+    m_title = "LEAVE UNFINISHED GAME";
+    m_message = canSave ? "Save the current match before exiting?"
+                        : "Finish promotion before saving, or exit without saving.";
+    m_scoresLine.clear();
+    m_primaryButton.setLabel("Save and Exit");
+    m_secondaryButton.setLabel("Exit Without Saving");
+    m_tertiaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(canSave);
+    m_secondaryButton.setEnabled(true);
+    m_tertiaryButton.setEnabled(true);
+    m_primaryButton.resetInteraction();
+    m_secondaryButton.resetInteraction();
+    m_tertiaryButton.resetInteraction();
+    updateLayout(m_windowSize);
+    return true;
+}
+
+bool ModalDialog::openUnfinishedMainMenuConfirmation(bool canSave)
+{
+    if (isOpen())
+    {
+        return false;
+    }
+
+    m_type = DialogType::UnfinishedMainMenuConfirmation;
+    m_title = "RETURN TO MAIN MENU";
+    m_message = canSave ? "Save the current match before returning to Main Menu?"
+                        : "Finish promotion before saving, or exit without saving.";
+    m_scoresLine.clear();
+    m_primaryButton.setLabel("Save and Exit");
+    m_secondaryButton.setLabel("Exit Without Saving");
+    m_tertiaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(canSave);
+    m_secondaryButton.setEnabled(true);
+    m_tertiaryButton.setEnabled(true);
+    m_primaryButton.resetInteraction();
+    m_secondaryButton.resetInteraction();
+    m_tertiaryButton.resetInteraction();
+    updateLayout(m_windowSize);
+    return true;
+}
+
+bool ModalDialog::openDeleteSaveConfirmation(const std::string& saveLabel)
+{
+    if (isOpen())
+    {
+        return false;
+    }
+
+    m_type = DialogType::DeleteSaveConfirmation;
+    m_title = "DELETE SAVED GAME";
+    m_message = "Delete saved match (" + saveLabel + ")?";
+    m_scoresLine.clear();
+    m_primaryButton.setLabel("Delete");
+    m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
+    m_primaryButton.resetInteraction();
+    m_secondaryButton.resetInteraction();
+    updateLayout(m_windowSize);
+    return true;
+}
+
+bool ModalDialog::openDeleteHistoryConfirmation(const std::string& recordLabel)
+{
+    if (isOpen())
+    {
+        return false;
+    }
+
+    m_type = DialogType::DeleteHistoryConfirmation;
+    m_title = "DELETE HISTORY RECORD";
+    m_message = "Delete history record (" + recordLabel + ")?";
+    m_scoresLine.clear();
+    m_primaryButton.setLabel("Delete");
+    m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
+    m_primaryButton.resetInteraction();
+    m_secondaryButton.resetInteraction();
+    updateLayout(m_windowSize);
+    return true;
+}
+
+bool ModalDialog::openClearHistoryConfirmation()
+{
+    if (isOpen())
+    {
+        return false;
+    }
+
+    m_type = DialogType::ClearHistoryConfirmation;
+    m_title = "CLEAR ALL HISTORY";
+    m_message = "Delete every completed game record permanently?";
+    m_scoresLine.clear();
+    m_primaryButton.setLabel("Clear All");
+    m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
     m_primaryButton.resetInteraction();
     m_secondaryButton.resetInteraction();
     updateLayout(m_windowSize);
@@ -177,8 +303,28 @@ bool ModalDialog::openClaimDrawConfirmation(const std::string& reasonText)
     m_scoresLine.clear();
     m_primaryButton.setLabel("Claim Draw");
     m_secondaryButton.setLabel("Cancel");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
     m_primaryButton.resetInteraction();
     m_secondaryButton.resetInteraction();
+    updateLayout(m_windowSize);
+    return true;
+}
+
+bool ModalDialog::openNotification(const std::string& title, const std::string& message)
+{
+    if (isOpen())
+    {
+        return false;
+    }
+
+    m_type = DialogType::Notification;
+    m_title = title;
+    m_message = message;
+    m_scoresLine.clear();
+    m_primaryButton.setLabel("OK");
+    m_primaryButton.setEnabled(true);
+    m_primaryButton.resetInteraction();
     updateLayout(m_windowSize);
     return true;
 }
@@ -210,6 +356,8 @@ bool ModalDialog::openGameOver(const Game& game)
 
     m_primaryButton.setLabel("Restart Game");
     m_secondaryButton.setLabel("Main Menu");
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
     m_primaryButton.resetInteraction();
     m_secondaryButton.resetInteraction();
     updateLayout(m_windowSize);
@@ -219,8 +367,12 @@ bool ModalDialog::openGameOver(const Game& game)
 void ModalDialog::close()
 {
     m_type = DialogType::None;
+    m_primaryButton.setEnabled(true);
+    m_secondaryButton.setEnabled(true);
+    m_tertiaryButton.setEnabled(true);
     m_primaryButton.resetInteraction();
     m_secondaryButton.resetInteraction();
+    m_tertiaryButton.resetInteraction();
     for (auto& btn : m_promotionButtons)
     {
         btn.resetInteraction();
@@ -244,6 +396,14 @@ void ModalDialog::updateLayout(sf::Vector2u windowSize)
     {
         layoutPromotionCard();
     }
+    else if (m_type == DialogType::Notification)
+    {
+        layoutOneButtonCard();
+    }
+    else if (hasThreeButtons())
+    {
+        layoutThreeButtonCard();
+    }
     else
     {
         layoutTwoButtonCard();
@@ -264,10 +424,18 @@ void ModalDialog::handleMouseMove(sf::Vector2f viewPos)
             btn.handleMouseMove(viewPos);
         }
     }
+    else if (m_type == DialogType::Notification)
+    {
+        m_primaryButton.handleMouseMove(viewPos);
+    }
     else
     {
         m_primaryButton.handleMouseMove(viewPos);
         m_secondaryButton.handleMouseMove(viewPos);
+        if (hasThreeButtons())
+        {
+            m_tertiaryButton.handleMouseMove(viewPos);
+        }
     }
 }
 
@@ -285,10 +453,18 @@ void ModalDialog::handleLeftPress(sf::Vector2f viewPos)
             btn.handleLeftPress(viewPos);
         }
     }
+    else if (m_type == DialogType::Notification)
+    {
+        m_primaryButton.handleLeftPress(viewPos);
+    }
     else
     {
         m_primaryButton.handleLeftPress(viewPos);
         m_secondaryButton.handleLeftPress(viewPos);
+        if (hasThreeButtons())
+        {
+            m_tertiaryButton.handleLeftPress(viewPos);
+        }
     }
 }
 
@@ -321,7 +497,13 @@ DialogResult ModalDialog::handleLeftRelease(sf::Vector2f viewPos)
     }
 
     const bool primaryClicked = m_primaryButton.handleLeftRelease(viewPos);
+    if (m_type == DialogType::Notification)
+    {
+        return primaryClicked ? DialogResult::Acknowledge : DialogResult::None;
+    }
+
     const bool secondaryClicked = m_secondaryButton.handleLeftRelease(viewPos);
+    const bool tertiaryClicked = hasThreeButtons() && m_tertiaryButton.handleLeftRelease(viewPos);
 
     if (primaryClicked)
     {
@@ -333,22 +515,44 @@ DialogResult ModalDialog::handleLeftRelease(sf::Vector2f viewPos)
             return DialogResult::ConfirmExit;
         case DialogType::MainMenuConfirmation:
             return DialogResult::ConfirmMainMenu;
+        case DialogType::UnfinishedExitConfirmation:
+            return DialogResult::ConfirmSaveAndExit;
+        case DialogType::UnfinishedMainMenuConfirmation:
+            return DialogResult::ConfirmSaveAndMainMenu;
+        case DialogType::DeleteSaveConfirmation:
+            return DialogResult::ConfirmDeleteSave;
+        case DialogType::DeleteHistoryConfirmation:
+            return DialogResult::ConfirmDeleteHistory;
+        case DialogType::ClearHistoryConfirmation:
+            return DialogResult::ConfirmClearHistory;
         case DialogType::ClaimDrawConfirmation:
             return DialogResult::ConfirmClaimDraw;
         case DialogType::GameOver:
             return DialogResult::GameOverRestart;
         case DialogType::None:
         case DialogType::Promotion:
+        case DialogType::Notification:
             break;
         }
     }
 
     if (secondaryClicked)
     {
-        if (m_type == DialogType::GameOver)
+        switch (m_type)
         {
+        case DialogType::UnfinishedExitConfirmation:
+            return DialogResult::ConfirmExitWithoutSaving;
+        case DialogType::UnfinishedMainMenuConfirmation:
+            return DialogResult::ConfirmMainMenuWithoutSaving;
+        case DialogType::GameOver:
             return DialogResult::GameOverMainMenu;
+        default:
+            return DialogResult::Cancelled;
         }
+    }
+
+    if (tertiaryClicked)
+    {
         return DialogResult::Cancelled;
     }
 
@@ -357,10 +561,20 @@ DialogResult ModalDialog::handleLeftRelease(sf::Vector2f viewPos)
 
 DialogResult ModalDialog::handleEscape()
 {
+    if (m_type == DialogType::Notification)
+    {
+        return DialogResult::Acknowledge;
+    }
+
     // Mandatory pawn promotion and game-over dialogs cannot be dismissed with Escape
     if (m_type == DialogType::RestartConfirmation ||
         m_type == DialogType::ExitConfirmation ||
         m_type == DialogType::MainMenuConfirmation ||
+        m_type == DialogType::UnfinishedExitConfirmation ||
+        m_type == DialogType::UnfinishedMainMenuConfirmation ||
+        m_type == DialogType::DeleteSaveConfirmation ||
+        m_type == DialogType::DeleteHistoryConfirmation ||
+        m_type == DialogType::ClearHistoryConfirmation ||
         m_type == DialogType::ClaimDrawConfirmation)
     {
         return DialogResult::Cancelled;
@@ -377,7 +591,6 @@ void ModalDialog::render(sf::RenderTarget& target,
         return;
     }
 
-    // Dim the underlying screen
     sf::RectangleShape backdrop(
         {static_cast<float>(m_windowSize.x), static_cast<float>(m_windowSize.y)});
     backdrop.setPosition({0.f, 0.f});
@@ -395,22 +608,25 @@ void ModalDialog::render(sf::RenderTarget& target,
     if (font != nullptr)
     {
         const unsigned int titleSize =
-            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.11f, 18.f, 26.f));
+            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.095f, 18.f, 25.f));
         const unsigned int msgSize =
-            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.068f, 13.f, 16.f));
+            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.062f, 12.f, 16.f));
+
+        const float titleYRatio = hasThreeButtons() ? 0.14f : 0.17f;
+        const float msgYRatio = hasThreeButtons() ? 0.28f : 0.35f;
 
         sf::Text titleText(*font, m_title, titleSize);
         titleText.setFillColor(TITLE_COLOR);
         titleText.setOrigin(titleText.getLocalBounds().getCenter());
         titleText.setPosition({m_cardBounds.getCenter().x,
-                               m_cardBounds.position.y + m_cardBounds.size.y * 0.16f});
+                               m_cardBounds.position.y + m_cardBounds.size.y * titleYRatio});
         target.draw(titleText);
 
         sf::Text msgText(*font, m_message, msgSize);
         msgText.setFillColor(MESSAGE_COLOR);
         msgText.setOrigin(msgText.getLocalBounds().getCenter());
         msgText.setPosition({m_cardBounds.getCenter().x,
-                             m_cardBounds.position.y + m_cardBounds.size.y * 0.34f});
+                             m_cardBounds.position.y + m_cardBounds.size.y * msgYRatio});
         target.draw(msgText);
 
         if (!m_scoresLine.empty())
@@ -418,7 +634,7 @@ void ModalDialog::render(sf::RenderTarget& target,
             const float boxW = m_cardBounds.size.x - 40.f;
             const float boxH = 38.f;
             const float boxX = m_cardBounds.position.x + 20.f;
-            const float boxY = m_cardBounds.position.y + m_cardBounds.size.y * 0.45f;
+            const float boxY = m_cardBounds.position.y + m_cardBounds.size.y * 0.46f;
 
             sf::RectangleShape scoreBox({boxW, boxH});
             scoreBox.setPosition({boxX, boxY});
@@ -467,10 +683,18 @@ void ModalDialog::render(sf::RenderTarget& target,
             }
         }
     }
+    else if (m_type == DialogType::Notification)
+    {
+        m_primaryButton.render(target, font);
+    }
     else
     {
         m_primaryButton.render(target, font);
         m_secondaryButton.render(target, font);
+        if (hasThreeButtons())
+        {
+            m_tertiaryButton.render(target, font);
+        }
     }
 }
 
@@ -487,6 +711,11 @@ const Button& ModalDialog::getPrimaryButton() const
 const Button& ModalDialog::getSecondaryButton() const
 {
     return m_secondaryButton;
+}
+
+const Button& ModalDialog::getTertiaryButton() const
+{
+    return m_tertiaryButton;
 }
 
 const Button& ModalDialog::getPromotionButton(std::size_t index) const
@@ -518,12 +747,32 @@ void ModalDialog::layoutPromotionCard()
     }
 }
 
+void ModalDialog::layoutOneButtonCard()
+{
+    const float w = static_cast<float>(m_windowSize.x);
+    const float h = static_cast<float>(m_windowSize.y);
+
+    const float cardW = std::clamp(w * 0.48f, 360.f, 500.f);
+    const float cardH = std::clamp(h * 0.32f, 185.f, 225.f);
+    const float cardX = std::floor((w - cardW) * 0.5f);
+    const float cardY = std::floor((h - cardH) * 0.5f);
+    m_cardBounds = sf::FloatRect({cardX, cardY}, {cardW, cardH});
+
+    const float pad = 24.f;
+    const float btnW = std::clamp(cardW * 0.42f, 130.f, 180.f);
+    const float btnH = 42.f;
+    const float btnX = std::floor(cardX + (cardW - btnW) * 0.5f);
+    const float btnY = std::floor(cardY + cardH - pad - btnH);
+
+    m_primaryButton.setBounds(sf::FloatRect({btnX, btnY}, {btnW, btnH}));
+}
+
 void ModalDialog::layoutTwoButtonCard()
 {
     const float w = static_cast<float>(m_windowSize.x);
     const float h = static_cast<float>(m_windowSize.y);
 
-    const float cardW = std::clamp(w * 0.46f, 340.f, 460.f);
+    const float cardW = std::clamp(w * 0.48f, 360.f, 480.f);
     const float baseH = (m_type == DialogType::GameOver) ? 265.f : 205.f;
     const float cardH = std::clamp(h * 0.36f, baseH, baseH + 45.f);
     const float cardX = std::floor((w - cardW) * 0.5f);
@@ -538,6 +787,28 @@ void ModalDialog::layoutTwoButtonCard()
 
     m_primaryButton.setBounds(sf::FloatRect({cardX + pad, btnY}, {btnW, btnH}));
     m_secondaryButton.setBounds(sf::FloatRect({cardX + pad + btnW + gap, btnY}, {btnW, btnH}));
+}
+
+void ModalDialog::layoutThreeButtonCard()
+{
+    const float w = static_cast<float>(m_windowSize.x);
+    const float h = static_cast<float>(m_windowSize.y);
+
+    const float cardW = std::clamp(w * 0.52f, 380.f, 520.f);
+    const float cardH = std::clamp(h * 0.48f, 290.f, 340.f);
+    const float cardX = std::floor((w - cardW) * 0.5f);
+    const float cardY = std::floor((h - cardH) * 0.5f);
+    m_cardBounds = sf::FloatRect({cardX, cardY}, {cardW, cardH});
+
+    const float btnW = std::floor(cardW * 0.68f);
+    const float btnH = 42.f;
+    const float gap = 10.f;
+    const float btnX = std::floor(cardX + (cardW - btnW) * 0.5f);
+    const float startY = std::floor(cardY + cardH - 22.f - (3.f * btnH) - (2.f * gap));
+
+    m_primaryButton.setBounds(sf::FloatRect({btnX, startY}, {btnW, btnH}));
+    m_secondaryButton.setBounds(sf::FloatRect({btnX, startY + (btnH + gap)}, {btnW, btnH}));
+    m_tertiaryButton.setBounds(sf::FloatRect({btnX, startY + 2.f * (btnH + gap)}, {btnW, btnH}));
 }
 
 } // namespace chess::gui

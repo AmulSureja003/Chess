@@ -1,8 +1,106 @@
 #include "game/Game.hpp"
 #include "pieces/Piece.hpp"
 
+#include <atomic>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
+
 namespace chess
 {
+
+namespace
+{
+
+std::string generateUniqueGameId()
+{
+    static std::atomic<unsigned long long> s_counter{0};
+    const unsigned long long seq = ++s_counter;
+
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t rawTime = std::chrono::system_clock::to_time_t(now);
+    std::tm localTm{};
+#if defined(_WIN32)
+    localtime_s(&localTm, &rawTime);
+#else
+    localtime_r(&rawTime, &localTm);
+#endif
+
+    std::ostringstream oss;
+    oss << "game-" << std::put_time(&localTm, "%Y%m%d-%H%M%S") << '-' << seq;
+    return oss.str();
+}
+
+char pieceLetter(PieceType type)
+{
+    switch (type)
+    {
+    case PieceType::Pawn:
+        return '\0';
+    case PieceType::Knight:
+        return 'N';
+    case PieceType::Bishop:
+        return 'B';
+    case PieceType::Rook:
+        return 'R';
+    case PieceType::Queen:
+        return 'Q';
+    case PieceType::King:
+        return 'K';
+    }
+    return '\0';
+}
+
+std::string buildMoveNotation(PieceType pieceType,
+                              const Position& from,
+                              const Position& to,
+                              bool isCapture,
+                              bool isCastling,
+                              bool isEnPassant,
+                              std::optional<PieceType> promotionType,
+                              bool givesCheck,
+                              bool givesCheckmate)
+{
+    std::string text;
+    if (isCastling)
+    {
+        text = (to.col == 6) ? "O-O" : "O-O-O";
+    }
+    else
+    {
+        const char letter = pieceLetter(pieceType);
+        if (letter != '\0')
+        {
+            text.push_back(letter);
+        }
+        text += from.toAlgebraic();
+        text.push_back(isCapture ? 'x' : '-');
+        text += to.toAlgebraic();
+        if (promotionType.has_value())
+        {
+            text.push_back('=');
+            const char promoChar = pieceLetter(*promotionType);
+            text.push_back((promoChar != '\0') ? promoChar : 'Q');
+        }
+        if (isEnPassant)
+        {
+            text += " e.p.";
+        }
+    }
+
+    if (givesCheckmate)
+    {
+        text.push_back('#');
+    }
+    else if (givesCheck)
+    {
+        text.push_back('+');
+    }
+    return text;
+}
+
+} // namespace
 
 Game::Game(Difficulty difficulty)
     : m_whitePlayer(PieceColor::White)
@@ -23,13 +121,17 @@ void Game::reset()
     m_board.setupStandardBoard();
     m_whitePlayer.reset();
     m_blackPlayer.reset();
+    m_gameId = generateUniqueGameId();
     m_currentTurn = PieceColor::White;
     m_status = GameStatus::InProgress;
     m_state = GameState::Playing;
     m_drawReason = DrawReason::None;
     m_halfMoveClock = 0;
+    m_fullMoveNumber = 1;
     m_positionCounts.clear();
+    m_moveHistory.clear();
     m_pendingPromotionSquare = std::nullopt;
+    m_pendingMove = std::nullopt;
     recordCurrentPosition();
 }
 
@@ -111,11 +213,167 @@ int Game::getHalfMoveClock() const
     return m_halfMoveClock;
 }
 
+int Game::getFullMoveNumber() const
+{
+    return m_fullMoveNumber;
+}
+
 int Game::getCurrentPositionCount() const
 {
     const std::string key = m_rules.buildPositionKey(m_board, m_currentTurn, m_validator);
     const auto it = m_positionCounts.find(key);
     return (it != m_positionCounts.end()) ? it->second : 0;
+}
+
+const std::string& Game::getGameId() const
+{
+    return m_gameId;
+}
+
+const std::vector<MoveRecord>& Game::getMoveHistory() const
+{
+    return m_moveHistory;
+}
+
+bool Game::canSaveGame() const
+{
+    return m_state == GameState::Playing && !hasPendingPromotion() && !isGameOver();
+}
+
+GameSnapshot Game::exportSnapshot() const
+{
+    GameSnapshot snapshot;
+    snapshot.gameId = m_gameId;
+    snapshot.difficulty = m_difficulty;
+    snapshot.currentTurn = m_currentTurn;
+    snapshot.status = m_status;
+    snapshot.state = m_state;
+    snapshot.drawReason = m_drawReason;
+    snapshot.halfMoveClock = m_halfMoveClock;
+    snapshot.fullMoveNumber = m_fullMoveNumber;
+    snapshot.castlingRights = m_board.getCastlingRights();
+    snapshot.enPassantTarget = m_board.getEnPassantTarget();
+    snapshot.whiteScore = m_whitePlayer.getScore();
+    snapshot.blackScore = m_blackPlayer.getScore();
+    snapshot.whiteCaptured = m_whitePlayer.getCapturedPieces();
+    snapshot.blackCaptured = m_blackPlayer.getCapturedPieces();
+    snapshot.positionCounts = m_positionCounts;
+    snapshot.moveHistory = m_moveHistory;
+
+    for (int row = 0; row < BOARD_SIZE; ++row)
+    {
+        for (int col = 0; col < BOARD_SIZE; ++col)
+        {
+            const Position pos{row, col};
+            const Piece* piece = m_board.getPiece(pos);
+            if (piece != nullptr)
+            {
+                snapshot.pieces.push_back(PieceSnapshot{
+                    pos,
+                    piece->getType(),
+                    piece->getColor(),
+                    piece->hasMoved()
+                });
+            }
+        }
+    }
+
+    return snapshot;
+}
+
+bool Game::restoreFromSnapshot(const GameSnapshot& snapshot)
+{
+    if (snapshot.gameId.empty() ||
+        snapshot.state != GameState::Playing ||
+        snapshot.halfMoveClock < 0 ||
+        snapshot.fullMoveNumber < 1 ||
+        snapshot.whiteScore < 0 ||
+        snapshot.blackScore < 0)
+    {
+        return false;
+    }
+
+    if (snapshot.status != GameStatus::InProgress && snapshot.status != GameStatus::Check)
+    {
+        return false;
+    }
+
+    if (snapshot.enPassantTarget.has_value() && !Board::isWithinBounds(*snapshot.enPassantTarget))
+    {
+        return false;
+    }
+
+    Board restoredBoard;
+    restoredBoard.clear();
+
+    int whiteKings = 0;
+    int blackKings = 0;
+    for (const PieceSnapshot& entry : snapshot.pieces)
+    {
+        if (!Board::isWithinBounds(entry.position) || !restoredBoard.isEmpty(entry.position))
+        {
+            return false;
+        }
+        auto piece = Board::createPiece(entry.type, entry.color, entry.hasMoved);
+        if (!piece)
+        {
+            return false;
+        }
+        if (entry.type == PieceType::King)
+        {
+            if (entry.color == PieceColor::White)
+            {
+                ++whiteKings;
+            }
+            else
+            {
+                ++blackKings;
+            }
+        }
+        restoredBoard.setPiece(entry.position, std::move(piece));
+    }
+
+    if (whiteKings != 1 || blackKings != 1)
+    {
+        return false;
+    }
+
+    restoredBoard.setCastlingRights(snapshot.castlingRights);
+    restoredBoard.setEnPassantTarget(snapshot.enPassantTarget);
+
+    // Ensure restored board is actually still playable (not checkmate, stalemate, or dead position)
+    const GameStatus evaluatedStatus =
+        m_rules.evaluateStatus(restoredBoard, snapshot.currentTurn, m_validator);
+    if (evaluatedStatus == GameStatus::Checkmate ||
+        evaluatedStatus == GameStatus::Stalemate ||
+        m_rules.isDeadPosition(restoredBoard))
+    {
+        return false;
+    }
+
+    m_board = std::move(restoredBoard);
+    m_whitePlayer.restoreState(snapshot.whiteScore, snapshot.whiteCaptured);
+    m_blackPlayer.restoreState(snapshot.blackScore, snapshot.blackCaptured);
+    m_gameId = snapshot.gameId;
+    m_difficulty = snapshot.difficulty;
+    m_currentTurn = snapshot.currentTurn;
+    m_status = evaluatedStatus;
+    m_state = GameState::Playing;
+    m_drawReason = DrawReason::None;
+    m_halfMoveClock = snapshot.halfMoveClock;
+    m_fullMoveNumber = snapshot.fullMoveNumber;
+    m_positionCounts = snapshot.positionCounts;
+    m_moveHistory = snapshot.moveHistory;
+    m_pendingPromotionSquare = std::nullopt;
+    m_pendingMove = std::nullopt;
+
+    const std::string currentKey = m_rules.buildPositionKey(m_board, m_currentTurn, m_validator);
+    if (m_positionCounts.find(currentKey) == m_positionCounts.end())
+    {
+        m_positionCounts[currentKey] = 1;
+    }
+
+    return true;
 }
 
 bool Game::hasPendingPromotion() const
@@ -176,6 +434,14 @@ bool Game::makeMove(const Position& from, const Position& to)
     const bool isPawnMove = (movingPiece != nullptr && movingPiece->getType() == PieceType::Pawn);
     const bool resetsHalfMoveClock = isPawnMove || selectedMove->isCapture;
 
+    PendingMove pending;
+    pending.from = from;
+    pending.to = to;
+    pending.pieceType = (movingPiece != nullptr) ? movingPiece->getType() : PieceType::Pawn;
+    pending.isCapture = selectedMove->isCapture;
+    pending.isCastling = selectedMove->isCastling;
+    pending.isEnPassant = selectedMove->isEnPassant;
+
     if (selectedMove->isCapture)
     {
         const Position capturedPos =
@@ -183,6 +449,7 @@ bool Game::makeMove(const Position& from, const Position& to)
         const Piece* captured = m_board.getPiece(capturedPos);
         if (captured != nullptr)
         {
+            pending.capturedType = captured->getType();
             getMutableActivePlayer().addCapturedPiece(captured->getType(), captured->getPointValue());
         }
     }
@@ -191,6 +458,8 @@ bool Game::makeMove(const Position& from, const Position& to)
     {
         return false;
     }
+
+    m_pendingMove = pending;
 
     if (selectedMove->isPromotion)
     {
@@ -217,6 +486,13 @@ bool Game::completePromotion(PieceType promotionType)
 
     m_pendingPromotionSquare = std::nullopt;
     // Promotion always completes a pawn move, so the halfmove clock resets
+    const PendingMove pending = m_pendingMove.value_or(PendingMove{});
+    m_pendingMove = std::nullopt;
+
+    const PieceColor nextTurn = oppositeColor(m_currentTurn);
+    const GameStatus boardStatus = m_rules.evaluateStatus(m_board, nextTurn, m_validator);
+    appendCompletedMoveRecord(pending, m_currentTurn, promotionType, boardStatus);
+
     finalizeTurn(true);
     return true;
 }
@@ -329,6 +605,7 @@ void Game::recordCurrentPosition()
 
 void Game::finalizeTurn(bool resetsHalfMoveClock)
 {
+    const PieceColor movingPlayer = m_currentTurn;
     m_halfMoveClock = resetsHalfMoveClock ? 0 : (m_halfMoveClock + 1);
     m_currentTurn = oppositeColor(m_currentTurn);
 
@@ -336,6 +613,17 @@ void Game::finalizeTurn(bool resetsHalfMoveClock)
     const int occurrences = ++m_positionCounts[key];
 
     const GameStatus boardStatus = m_rules.evaluateStatus(m_board, m_currentTurn, m_validator);
+
+    if (m_pendingMove.has_value())
+    {
+        appendCompletedMoveRecord(*m_pendingMove, movingPlayer, std::nullopt, boardStatus);
+        m_pendingMove = std::nullopt;
+    }
+
+    if (movingPlayer == PieceColor::Black)
+    {
+        ++m_fullMoveNumber;
+    }
 
     // Checkmate and stalemate take precedence over automatic repetition and move-count draws
     if (boardStatus == GameStatus::Checkmate)
@@ -376,6 +664,39 @@ void Game::finalizeTurn(bool resetsHalfMoveClock)
     m_state = GameState::Playing;
 }
 
+void Game::appendCompletedMoveRecord(const PendingMove& pending,
+                                     PieceColor playerColor,
+                                     std::optional<PieceType> promotionChoice,
+                                     GameStatus resultingStatus)
+{
+    const bool givesCheck = (resultingStatus == GameStatus::Check);
+    const bool givesCheckmate = (resultingStatus == GameStatus::Checkmate);
+
+    MoveRecord record;
+    record.fullMoveNumber = m_fullMoveNumber;
+    record.playerColor = playerColor;
+    record.pieceType = pending.pieceType;
+    record.from = pending.from;
+    record.to = pending.to;
+    record.isCapture = pending.isCapture;
+    record.capturedType = pending.capturedType;
+    record.isCastling = pending.isCastling;
+    record.isEnPassant = pending.isEnPassant;
+    record.promotionType = promotionChoice;
+    record.givesCheck = givesCheck;
+    record.givesCheckmate = givesCheckmate;
+    record.notation = buildMoveNotation(pending.pieceType,
+                                        pending.from,
+                                        pending.to,
+                                        pending.isCapture,
+                                        pending.isCastling,
+                                        pending.isEnPassant,
+                                        promotionChoice,
+                                        givesCheck,
+                                        givesCheckmate);
+    m_moveHistory.push_back(std::move(record));
+}
+
 void Game::applyDrawResult(DrawReason reason)
 {
     m_status = GameStatus::Draw;
@@ -388,12 +709,22 @@ void Game::commitMoveForClaim(const Position& from,
                               std::optional<PieceType> promotionChoice,
                               const ClaimSimulation& sim)
 {
+    const Piece* movingPiece = m_board.getPiece(from);
+    PendingMove pending;
+    pending.from = from;
+    pending.to = to;
+    pending.pieceType = (movingPiece != nullptr) ? movingPiece->getType() : PieceType::Pawn;
+    pending.isCapture = sim.isCapture;
+    pending.isCastling = (pending.pieceType == PieceType::King && std::abs(to.col - from.col) == 2);
+    pending.isEnPassant = sim.isEnPassant;
+
     if (sim.isCapture)
     {
         const Position capturedPos = sim.isEnPassant ? Position{from.row, to.col} : to;
         const Piece* captured = m_board.getPiece(capturedPos);
         if (captured != nullptr)
         {
+            pending.capturedType = captured->getType();
             getMutableActivePlayer().addCapturedPiece(captured->getType(), captured->getPointValue());
         }
     }
@@ -404,8 +735,21 @@ void Game::commitMoveForClaim(const Position& from,
         m_board.promotePawn(to, *promotionChoice);
     }
 
+    const GameStatus nextStatus = m_rules.evaluateStatus(m_board, sim.nextTurn, m_validator);
+    appendCompletedMoveRecord(
+        pending,
+        m_currentTurn,
+        sim.isPromotion ? promotionChoice : std::nullopt,
+        nextStatus);
+
+    if (m_currentTurn == PieceColor::Black)
+    {
+        ++m_fullMoveNumber;
+    }
+
     m_halfMoveClock = sim.nextHalfMoveClock;
     m_currentTurn = sim.nextTurn;
+    m_pendingMove = std::nullopt;
     recordCurrentPosition();
 }
 

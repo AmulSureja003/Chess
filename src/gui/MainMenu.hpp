@@ -22,10 +22,12 @@ enum class MenuAction
     StartEasy,
     StartMedium,
     StartExpert,
+    OpenLoadGame,
+    OpenGameHistory,
     Exit
 };
 
-// Minimal neutral-grayscale Main Menu (Play Game -> Easy/Medium/Expert, Exit)
+// Neutral-grayscale Main Menu (Play Game, Load Game, Game History, Exit + Difficulty Select)
 class MainMenu
 {
 public:
@@ -44,6 +46,8 @@ public:
     void render(sf::RenderTarget& target, const sf::Font* font) const;
 
     const Button& getPlayButton() const;
+    const Button& getLoadGameButton() const;
+    const Button& getHistoryButton() const;
     const Button& getExitButton() const;
     const Button& getEasyButton() const;
     const Button& getMediumButton() const;
@@ -54,6 +58,8 @@ private:
     sf::FloatRect m_cardBounds{{0.f, 0.f}, {0.f, 0.f}};
 
     Button m_playButton;
+    Button m_loadGameButton;
+    Button m_historyButton;
     Button m_exitButton;
 
     Button m_easyButton;

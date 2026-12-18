@@ -22,6 +22,8 @@ const sf::Color MENU_SUBTITLE_COLOR(176, 176, 176);
 
 MainMenu::MainMenu()
     : m_playButton({}, "Play Game")
+    , m_loadGameButton({}, "Load Game")
+    , m_historyButton({}, "Game History")
     , m_exitButton({}, "Exit")
     , m_easyButton({}, "Easy")
     , m_mediumButton({}, "Medium")
@@ -33,6 +35,8 @@ void MainMenu::resetToRoot()
 {
     m_view = MenuView::Root;
     m_playButton.resetInteraction();
+    m_loadGameButton.resetInteraction();
+    m_historyButton.resetInteraction();
     m_exitButton.resetInteraction();
     m_easyButton.resetInteraction();
     m_mediumButton.resetInteraction();
@@ -54,24 +58,29 @@ void MainMenu::updateLayout(sf::Vector2u windowSize)
     const float w = static_cast<float>(windowSize.x);
     const float h = static_cast<float>(windowSize.y);
 
-    const float cardW = std::clamp(w * 0.42f, 280.f, 420.f);
-    const float cardH = std::clamp(h * 0.56f, 300.f, 440.f);
+    const float cardW = std::clamp(w * 0.44f, 300.f, 440.f);
+    const float cardH = std::clamp(h * 0.68f, 350.f, 500.f);
     const float cardX = std::floor((w - cardW) * 0.5f);
     const float cardY = std::floor((h - cardH) * 0.5f);
     m_cardBounds = sf::FloatRect({cardX, cardY}, {cardW, cardH});
 
     const float btnW = std::floor(cardW * 0.72f);
-    const float btnH = std::clamp(cardH * 0.145f, 42.f, 58.f);
+    const float btnH = std::clamp(cardH * 0.115f, 38.f, 52.f);
     const float btnX = std::floor(cardX + (cardW - btnW) * 0.5f);
-    const float gap = std::floor(btnH * 0.34f);
+    const float gap = std::floor(btnH * 0.30f);
 
-    // Root buttons (Play Game, Exit) centered below title area
-    const float rootStartY = std::floor(cardY + cardH * 0.42f);
+    // Root buttons (Play Game, Load Game, Game History, Exit)
+    const float rootStartY = std::floor(cardY + cardH * 0.34f);
     m_playButton.setBounds(sf::FloatRect({btnX, rootStartY}, {btnW, btnH}));
-    m_exitButton.setBounds(sf::FloatRect({btnX, rootStartY + btnH + gap}, {btnW, btnH}));
+    m_loadGameButton.setBounds(
+        sf::FloatRect({btnX, rootStartY + (btnH + gap)}, {btnW, btnH}));
+    m_historyButton.setBounds(
+        sf::FloatRect({btnX, rootStartY + 2.f * (btnH + gap)}, {btnW, btnH}));
+    m_exitButton.setBounds(
+        sf::FloatRect({btnX, rootStartY + 3.f * (btnH + gap)}, {btnW, btnH}));
 
-    // Difficulty buttons (Easy, Medium, Expert) evenly spaced below title area
-    const float diffStartY = std::floor(cardY + cardH * 0.35f);
+    // Difficulty buttons (Easy, Medium, Expert)
+    const float diffStartY = std::floor(cardY + cardH * 0.36f);
     m_easyButton.setBounds(sf::FloatRect({btnX, diffStartY}, {btnW, btnH}));
     m_mediumButton.setBounds(sf::FloatRect({btnX, diffStartY + btnH + gap}, {btnW, btnH}));
     m_expertButton.setBounds(sf::FloatRect({btnX, diffStartY + 2.f * (btnH + gap)}, {btnW, btnH}));
@@ -82,6 +91,8 @@ void MainMenu::handleMouseMove(sf::Vector2f viewPos)
     if (m_view == MenuView::Root)
     {
         m_playButton.handleMouseMove(viewPos);
+        m_loadGameButton.handleMouseMove(viewPos);
+        m_historyButton.handleMouseMove(viewPos);
         m_exitButton.handleMouseMove(viewPos);
     }
     else
@@ -97,6 +108,8 @@ void MainMenu::handleLeftPress(sf::Vector2f viewPos)
     if (m_view == MenuView::Root)
     {
         m_playButton.handleLeftPress(viewPos);
+        m_loadGameButton.handleLeftPress(viewPos);
+        m_historyButton.handleLeftPress(viewPos);
         m_exitButton.handleLeftPress(viewPos);
     }
     else
@@ -113,9 +126,19 @@ MenuAction MainMenu::handleLeftRelease(sf::Vector2f viewPos)
     {
         if (m_playButton.handleLeftRelease(viewPos))
         {
+            m_loadGameButton.resetInteraction();
+            m_historyButton.resetInteraction();
             m_exitButton.resetInteraction();
             m_view = MenuView::DifficultySelect;
             return MenuAction::None;
+        }
+        if (m_loadGameButton.handleLeftRelease(viewPos))
+        {
+            return MenuAction::OpenLoadGame;
+        }
+        if (m_historyButton.handleLeftRelease(viewPos))
+        {
+            return MenuAction::OpenGameHistory;
         }
         if (m_exitButton.handleLeftRelease(viewPos))
         {
@@ -159,15 +182,15 @@ void MainMenu::render(sf::RenderTarget& target, const sf::Font* font) const
     if (font != nullptr)
     {
         const unsigned int titleSize =
-            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.11f, 26.f, 44.f));
+            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.095f, 26.f, 44.f));
         const unsigned int subSize =
-            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.045f, 12.f, 18.f));
+            static_cast<unsigned int>(std::clamp(m_cardBounds.size.y * 0.038f, 12.f, 18.f));
 
         sf::Text title(*font, "CHESS", titleSize);
         title.setFillColor(MENU_TITLE_COLOR);
         title.setOrigin(title.getLocalBounds().getCenter());
         title.setPosition({m_cardBounds.getCenter().x,
-                           m_cardBounds.position.y + m_cardBounds.size.y * 0.16f});
+                           m_cardBounds.position.y + m_cardBounds.size.y * 0.14f});
         target.draw(title);
 
         const std::string subLabel =
@@ -176,13 +199,15 @@ void MainMenu::render(sf::RenderTarget& target, const sf::Font* font) const
         subtitle.setFillColor(MENU_SUBTITLE_COLOR);
         subtitle.setOrigin(subtitle.getLocalBounds().getCenter());
         subtitle.setPosition({m_cardBounds.getCenter().x,
-                              m_cardBounds.position.y + m_cardBounds.size.y * 0.26f});
+                              m_cardBounds.position.y + m_cardBounds.size.y * 0.23f});
         target.draw(subtitle);
     }
 
     if (m_view == MenuView::Root)
     {
         m_playButton.render(target, font);
+        m_loadGameButton.render(target, font);
+        m_historyButton.render(target, font);
         m_exitButton.render(target, font);
     }
     else
@@ -196,6 +221,16 @@ void MainMenu::render(sf::RenderTarget& target, const sf::Font* font) const
 const Button& MainMenu::getPlayButton() const
 {
     return m_playButton;
+}
+
+const Button& MainMenu::getLoadGameButton() const
+{
+    return m_loadGameButton;
+}
+
+const Button& MainMenu::getHistoryButton() const
+{
+    return m_historyButton;
 }
 
 const Button& MainMenu::getExitButton() const

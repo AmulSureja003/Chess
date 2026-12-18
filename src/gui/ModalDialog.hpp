@@ -22,7 +22,13 @@ enum class DialogType
     RestartConfirmation,
     ExitConfirmation,
     MainMenuConfirmation,
+    UnfinishedExitConfirmation,
+    UnfinishedMainMenuConfirmation,
+    DeleteSaveConfirmation,
+    DeleteHistoryConfirmation,
+    ClearHistoryConfirmation,
     ClaimDrawConfirmation,
+    Notification,
     GameOver
 };
 
@@ -30,6 +36,7 @@ enum class DialogResult
 {
     None,
     Cancelled,
+    Acknowledge,
     PromoteQueen,
     PromoteRook,
     PromoteBishop,
@@ -37,12 +44,19 @@ enum class DialogResult
     ConfirmRestart,
     ConfirmExit,
     ConfirmMainMenu,
+    ConfirmSaveAndExit,
+    ConfirmExitWithoutSaving,
+    ConfirmSaveAndMainMenu,
+    ConfirmMainMenuWithoutSaving,
+    ConfirmDeleteSave,
+    ConfirmDeleteHistory,
+    ConfirmClearHistory,
     ConfirmClaimDraw,
     GameOverRestart,
     GameOverMainMenu
 };
 
-// Unified neutral-grayscale modal dialog supporting promotion, confirmations, and game over
+// Unified neutral-grayscale modal dialog supporting promotions, 1/2/3-button prompts, and game over
 class ModalDialog
 {
 public:
@@ -56,7 +70,13 @@ public:
     bool openRestartConfirmation();
     bool openExitConfirmation();
     bool openMainMenuConfirmation();
+    bool openUnfinishedExitConfirmation(bool canSave);
+    bool openUnfinishedMainMenuConfirmation(bool canSave);
+    bool openDeleteSaveConfirmation(const std::string& saveLabel);
+    bool openDeleteHistoryConfirmation(const std::string& recordLabel);
+    bool openClearHistoryConfirmation();
     bool openClaimDrawConfirmation(const std::string& reasonText);
+    bool openNotification(const std::string& title, const std::string& message);
     bool openGameOver(const Game& game);
     void close();
 
@@ -72,11 +92,15 @@ public:
     const sf::FloatRect& getCardBounds() const;
     const Button& getPrimaryButton() const;
     const Button& getSecondaryButton() const;
+    const Button& getTertiaryButton() const;
     const Button& getPromotionButton(std::size_t index) const;
 
 private:
+    bool hasThreeButtons() const;
     void layoutPromotionCard();
+    void layoutOneButtonCard();
     void layoutTwoButtonCard();
+    void layoutThreeButtonCard();
 
     DialogType m_type = DialogType::None;
     PieceColor m_promotionColor = PieceColor::White;
@@ -88,9 +112,10 @@ private:
     sf::Vector2u m_windowSize{1024u, 720u};
     sf::FloatRect m_cardBounds{{0.f, 0.f}, {0.f, 0.f}};
 
-    // Used for confirmations and Game Over
+    // Used for confirmations, notifications, and Game Over
     Button m_primaryButton;
     Button m_secondaryButton;
+    Button m_tertiaryButton;
 
     // Used for Pawn Promotion (Queen, Rook, Bishop, Knight)
     std::array<Button, 4> m_promotionButtons;

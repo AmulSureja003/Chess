@@ -55,6 +55,12 @@ public:
 
     bool canCastle(PieceColor color, bool kingside) const;
     void setCastlingRight(PieceColor color, bool kingside, bool allowed);
+    CastlingRights getCastlingRights() const;
+    void setCastlingRights(const CastlingRights& rights);
+
+    static std::unique_ptr<Piece> createPiece(PieceType type,
+                                              PieceColor color,
+                                              bool hasMoved = false);
 
     std::optional<Position> getEnPassantTarget() const;
     void setEnPassantTarget(std::optional<Position> target);

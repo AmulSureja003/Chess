@@ -201,6 +201,38 @@ bool Board::movePiece(const Position& from, const Position& to)
     return true;
 }
 
+std::unique_ptr<Piece> Board::createPiece(PieceType type, PieceColor color, bool hasMoved)
+{
+    std::unique_ptr<Piece> piece;
+    switch (type)
+    {
+    case PieceType::Pawn:
+        piece = std::make_unique<Pawn>(color);
+        break;
+    case PieceType::Knight:
+        piece = std::make_unique<Knight>(color);
+        break;
+    case PieceType::Bishop:
+        piece = std::make_unique<Bishop>(color);
+        break;
+    case PieceType::Rook:
+        piece = std::make_unique<Rook>(color);
+        break;
+    case PieceType::Queen:
+        piece = std::make_unique<Queen>(color);
+        break;
+    case PieceType::King:
+        piece = std::make_unique<King>(color);
+        break;
+    }
+
+    if (piece)
+    {
+        piece->setMoved(hasMoved);
+    }
+    return piece;
+}
+
 bool Board::promotePawn(const Position& pos, PieceType newType)
 {
     const Piece* current = getPiece(pos);
@@ -209,30 +241,12 @@ bool Board::promotePawn(const Position& pos, PieceType newType)
         return false;
     }
 
-    const PieceColor color = current->getColor();
-    std::unique_ptr<Piece> promoted;
-
-    switch (newType)
+    if (newType == PieceType::Pawn || newType == PieceType::King)
     {
-    case PieceType::Queen:
-        promoted = std::make_unique<Queen>(color);
-        break;
-    case PieceType::Rook:
-        promoted = std::make_unique<Rook>(color);
-        break;
-    case PieceType::Bishop:
-        promoted = std::make_unique<Bishop>(color);
-        break;
-    case PieceType::Knight:
-        promoted = std::make_unique<Knight>(color);
-        break;
-    case PieceType::Pawn:
-    case PieceType::King:
         return false;
     }
 
-    promoted->setMoved(true);
-    m_grid[pos.row][pos.col] = std::move(promoted);
+    m_grid[pos.row][pos.col] = createPiece(newType, current->getColor(), true);
     return true;
 }
 
@@ -286,6 +300,16 @@ void Board::setCastlingRight(PieceColor color, bool kingside, bool allowed)
             m_castlingRights.blackQueenside = allowed;
         }
     }
+}
+
+CastlingRights Board::getCastlingRights() const
+{
+    return m_castlingRights;
+}
+
+void Board::setCastlingRights(const CastlingRights& rights)
+{
+    m_castlingRights = rights;
 }
 
 std::optional<Position> Board::getEnPassantTarget() const

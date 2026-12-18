@@ -17,6 +17,7 @@ namespace chess::gui
 enum class HudAction
 {
     None,
+    SaveGame,
     RestartGame,
     MainMenu,
     ClaimDraw
@@ -45,6 +46,7 @@ public:
     const sf::FloatRect& getStatusCardBounds() const;
     const sf::FloatRect& getPlayer1CardBounds() const;
     const sf::FloatRect& getPlayer2CardBounds() const;
+    const Button& getSaveButton() const;
     const Button& getRestartButton() const;
     const Button& getMainMenuButton() const;
     const Button& getClaimDrawButton() const;
@@ -64,6 +66,7 @@ private:
     sf::FloatRect m_player1Card{{0.f, 0.f}, {0.f, 0.f}};
 
     Button m_claimDrawButton;
+    Button m_saveButton;
     Button m_restartButton;
     Button m_mainMenuButton;
     bool m_claimDrawVisible = false;

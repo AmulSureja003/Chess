@@ -2,6 +2,7 @@
 
 #include "engine/Board.hpp"
 #include "engine/ChessTypes.hpp"
+#include "engine/Move.hpp"
 #include "engine/MoveValidator.hpp"
 #include "engine/Position.hpp"
 #include "game/GameRules.hpp"
@@ -14,6 +15,35 @@
 
 namespace chess
 {
+
+struct PieceSnapshot
+{
+    Position position;
+    PieceType type = PieceType::Pawn;
+    PieceColor color = PieceColor::White;
+    bool hasMoved = false;
+};
+
+struct GameSnapshot
+{
+    std::string gameId;
+    Difficulty difficulty = Difficulty::Medium;
+    PieceColor currentTurn = PieceColor::White;
+    GameStatus status = GameStatus::InProgress;
+    GameState state = GameState::Playing;
+    DrawReason drawReason = DrawReason::None;
+    int halfMoveClock = 0;
+    int fullMoveNumber = 1;
+    CastlingRights castlingRights;
+    std::optional<Position> enPassantTarget;
+    int whiteScore = 0;
+    int blackScore = 0;
+    std::vector<PieceType> whiteCaptured;
+    std::vector<PieceType> blackCaptured;
+    std::vector<PieceSnapshot> pieces;
+    std::unordered_map<std::string, int> positionCounts;
+    std::vector<MoveRecord> moveHistory;
+};
 
 // Coordinates a complete chess match, tracking in-memory repetition, move clocks, and results
 class Game
@@ -40,7 +70,14 @@ public:
     std::optional<PieceColor> getLoser() const;
 
     int getHalfMoveClock() const;
+    int getFullMoveNumber() const;
     int getCurrentPositionCount() const;
+    const std::string& getGameId() const;
+    const std::vector<MoveRecord>& getMoveHistory() const;
+    bool canSaveGame() const;
+
+    GameSnapshot exportSnapshot() const;
+    bool restoreFromSnapshot(const GameSnapshot& snapshot);
 
     bool hasPendingPromotion() const;
     std::optional<Position> getPendingPromotionSquare() const;
@@ -86,9 +123,24 @@ private:
         bool isPromotion = false;
     };
 
+    struct PendingMove
+    {
+        Position from;
+        Position to;
+        PieceType pieceType = PieceType::Pawn;
+        bool isCapture = false;
+        std::optional<PieceType> capturedType = std::nullopt;
+        bool isCastling = false;
+        bool isEnPassant = false;
+    };
+
     Player& getMutableActivePlayer();
     void recordCurrentPosition();
     void finalizeTurn(bool resetsHalfMoveClock);
+    void appendCompletedMoveRecord(const PendingMove& pending,
+                                   PieceColor playerColor,
+                                   std::optional<PieceType> promotionChoice,
+                                   GameStatus resultingStatus);
     void applyDrawResult(DrawReason reason);
     void commitMoveForClaim(const Position& from,
                             const Position& to,
@@ -104,6 +156,7 @@ private:
     MoveValidator m_validator;
     GameRules m_rules;
 
+    std::string m_gameId;
     Difficulty m_difficulty = Difficulty::Medium;
     PieceColor m_currentTurn = PieceColor::White;
     GameStatus m_status = GameStatus::InProgress;
@@ -111,8 +164,11 @@ private:
     DrawReason m_drawReason = DrawReason::None;
 
     int m_halfMoveClock = 0;
+    int m_fullMoveNumber = 1;
     std::unordered_map<std::string, int> m_positionCounts;
+    std::vector<MoveRecord> m_moveHistory;
     std::optional<Position> m_pendingPromotionSquare;
+    std::optional<PendingMove> m_pendingMove;
 };
 
 } // namespace chess

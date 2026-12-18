@@ -45,6 +45,12 @@ void Player::addCapturedPiece(PieceType type, int pointValue)
     m_score += pointValue;
 }
 
+void Player::restoreState(int score, std::vector<PieceType> capturedPieces)
+{
+    m_score = (score >= 0) ? score : 0;
+    m_capturedPieces = std::move(capturedPieces);
+}
+
 void Player::reset()
 {
     m_score = 0;

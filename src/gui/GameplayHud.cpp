@@ -49,6 +49,7 @@ std::string drawReasonText(DrawReason reason)
 
 GameplayHud::GameplayHud()
     : m_claimDrawButton({}, "Claim Draw")
+    , m_saveButton({}, "Save Game")
     , m_restartButton({}, "Restart Game")
     , m_mainMenuButton({}, "Main Menu")
 {
@@ -66,15 +67,15 @@ void GameplayHud::updateLayout(const sf::FloatRect& sidebarBounds)
 
     if (sidebarBounds.size.y >= sidebarBounds.size.x * 1.05f)
     {
-        // Standard vertical sidebar (landscape window)
+        // Standard vertical sidebar (landscape window): Status + P2 + P1 + 4 buttons
         const float gap = 10.f;
-        const float statusH = std::clamp(innerH * 0.19f, 84.f, 118.f);
-        const float btnH = std::clamp(innerH * 0.068f, 34.f, 44.f);
-        const float btnGap = 8.f;
-        const float buttonsTotalH = (3.f * btnH) + (2.f * btnGap);
+        const float statusH = std::clamp(innerH * 0.17f, 78.f, 110.f);
+        const float btnH = std::clamp(innerH * 0.058f, 30.f, 40.f);
+        const float btnGap = 7.f;
+        const float buttonsTotalH = (4.f * btnH) + (3.f * btnGap);
 
         const float remainingForPlayers =
-            std::max(120.f, innerH - statusH - buttonsTotalH - (3.f * gap));
+            std::max(110.f, innerH - statusH - buttonsTotalH - (3.f * gap));
         const float playerCardH = std::floor((remainingForPlayers - gap) * 0.5f);
 
         m_statusCard = sf::FloatRect({innerX, innerY}, {innerW, statusH});
@@ -87,10 +88,12 @@ void GameplayHud::updateLayout(const sf::FloatRect& sidebarBounds)
 
         const float btnStartY = innerY + innerH - buttonsTotalH;
         m_claimDrawButton.setBounds(sf::FloatRect({innerX, btnStartY}, {innerW, btnH}));
+        m_saveButton.setBounds(
+            sf::FloatRect({innerX, btnStartY + (btnH + btnGap)}, {innerW, btnH}));
         m_restartButton.setBounds(
-            sf::FloatRect({innerX, btnStartY + btnH + btnGap}, {innerW, btnH}));
-        m_mainMenuButton.setBounds(
             sf::FloatRect({innerX, btnStartY + 2.f * (btnH + btnGap)}, {innerW, btnH}));
+        m_mainMenuButton.setBounds(
+            sf::FloatRect({innerX, btnStartY + 3.f * (btnH + btnGap)}, {innerW, btnH}));
     }
     else
     {
@@ -110,14 +113,16 @@ void GameplayHud::updateLayout(const sf::FloatRect& sidebarBounds)
         m_player2Card = sf::FloatRect({innerX + halfW + gap, cardsY}, {halfW, cardsH});
 
         const float btnX = innerX + leftW + gap;
-        const float btnGap = 8.f;
-        const float btnH = std::floor(std::max(26.f, (innerH - (2.f * btnGap)) / 3.f));
+        const float btnGap = 6.f;
+        const float btnH = std::floor(std::max(24.f, (innerH - (3.f * btnGap)) / 4.f));
 
         m_claimDrawButton.setBounds(sf::FloatRect({btnX, innerY}, {btnW, btnH}));
+        m_saveButton.setBounds(
+            sf::FloatRect({btnX, innerY + (btnH + btnGap)}, {btnW, btnH}));
         m_restartButton.setBounds(
-            sf::FloatRect({btnX, innerY + btnH + btnGap}, {btnW, btnH}));
-        m_mainMenuButton.setBounds(
             sf::FloatRect({btnX, innerY + 2.f * (btnH + btnGap)}, {btnW, btnH}));
+        m_mainMenuButton.setBounds(
+            sf::FloatRect({btnX, innerY + 3.f * (btnH + btnGap)}, {btnW, btnH}));
     }
 }
 
@@ -127,6 +132,7 @@ void GameplayHud::syncWithGame(const Game& game)
         game.canClaimThreefoldRepetition() || game.canClaimFiftyMoveRule();
     m_claimDrawVisible = claimAvailable;
     m_claimDrawButton.setEnabled(claimAvailable);
+    m_saveButton.setEnabled(game.canSaveGame());
 }
 
 void GameplayHud::handleMouseMove(sf::Vector2f viewPos)
@@ -135,6 +141,7 @@ void GameplayHud::handleMouseMove(sf::Vector2f viewPos)
     {
         m_claimDrawButton.handleMouseMove(viewPos);
     }
+    m_saveButton.handleMouseMove(viewPos);
     m_restartButton.handleMouseMove(viewPos);
     m_mainMenuButton.handleMouseMove(viewPos);
 }
@@ -145,6 +152,7 @@ void GameplayHud::handleLeftPress(sf::Vector2f viewPos)
     {
         m_claimDrawButton.handleLeftPress(viewPos);
     }
+    m_saveButton.handleLeftPress(viewPos);
     m_restartButton.handleLeftPress(viewPos);
     m_mainMenuButton.handleLeftPress(viewPos);
 }
@@ -154,6 +162,10 @@ HudAction GameplayHud::handleLeftRelease(sf::Vector2f viewPos)
     if (m_claimDrawVisible && m_claimDrawButton.handleLeftRelease(viewPos))
     {
         return HudAction::ClaimDraw;
+    }
+    if (m_saveButton.handleLeftRelease(viewPos))
+    {
+        return HudAction::SaveGame;
     }
     if (m_restartButton.handleLeftRelease(viewPos))
     {
@@ -217,6 +229,7 @@ void GameplayHud::render(sf::RenderTarget& target,
     {
         m_claimDrawButton.render(target, font);
     }
+    m_saveButton.render(target, font);
     m_restartButton.render(target, font);
     m_mainMenuButton.render(target, font);
 }
@@ -273,6 +286,11 @@ const sf::FloatRect& GameplayHud::getPlayer1CardBounds() const
 const sf::FloatRect& GameplayHud::getPlayer2CardBounds() const
 {
     return m_player2Card;
+}
+
+const Button& GameplayHud::getSaveButton() const
+{
+    return m_saveButton;
 }
 
 const Button& GameplayHud::getRestartButton() const

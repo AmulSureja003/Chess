@@ -22,6 +22,7 @@ public:
     const std::vector<PieceType>& getCapturedPieces() const;
 
     void addCapturedPiece(PieceType type, int pointValue);
+    void restoreState(int score, std::vector<PieceType> capturedPieces);
     void reset();
 
 private:
