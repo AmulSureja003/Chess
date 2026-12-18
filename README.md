@@ -458,18 +458,46 @@ Both third-party C++ dependencies are automatically downloaded and pinned via CM
 
 ## Build Instructions
 
-From the project root (`Chess/`):
+Anyone cloning this repository from GitHub can build and run the game from scratch using **CMake** (dependencies `SFML 3.0.2` and `nlohmann/json v3.11.3` are fetched automatically during Step 3, so internet access is required on the first configure).
 
-```powershell
-# 1. Configure Debug & Release configurations with Ninja Multi-Config
-cmake -B build -G "Ninja Multi-Config"
+### Step-by-Step Guide After Cloning (Windows PowerShell)
 
-# 2. Build Release binaries
-cmake --build build --config Release
+1. **Clone the repository and enter the project folder:**
 
-# 3. Build Debug binaries
-cmake --build build --config Debug
-```
+   ```powershell
+   git clone <your-repository-url>
+   cd Chess
+   ```
+
+2. **Ensure your C++17 compiler, CMake, and Ninja are available in `PATH`:**
+
+   *(Skip if already configured globally; example below is for WinLibs MinGW installed in `C:\WinLibs\bin` and CMake in `C:\Program Files\CMake\bin`.)*
+
+   ```powershell
+   $env:PATH = "C:\WinLibs\bin;C:\Program Files\CMake\bin;" + $env:PATH
+   ```
+
+3. **Configure the project with CMake (downloads SFML 3.0.2 & nlohmann/json v3.11.3 automatically):**
+
+   ```powershell
+   # Option 1: Ninja Multi-Config (recommended when Ninja is installed)
+   cmake -B build -G "Ninja Multi-Config"
+
+   # Option 2: Default generator (e.g. Visual Studio / MSVC or MinGW Makefiles)
+   cmake -B build
+   ```
+
+4. **Build the executable (`Chess.exe`):**
+
+   ```powershell
+   # Build Release executable (recommended for playing)
+   cmake --build build --config Release
+
+   # Optional: Build Debug executable
+   cmake --build build --config Debug
+   ```
+
+*(Linux / macOS single-config build: replace Steps 3–4 with `cmake -B build -DCMAKE_BUILD_TYPE=Release` followed by `cmake --build build`.)*
 
 *(Compiler flags configured in [CMakeLists.txt](CMakeLists.txt): `C++17`, `-Wall -Wextra -Wpedantic` on GCC/Clang or `/W4 /permissive-` on MSVC, plus static MinGW linkage `-static -static-libgcc -static-libstdc++` and Windows GUI subsystem `WIN32_EXECUTABLE TRUE` on `Chess.exe`.)*
 
@@ -477,15 +505,24 @@ cmake --build build --config Debug
 
 ## Execution Instructions
 
-CMake copies `assets/` alongside `Chess.exe` after every build, and `Application::resolveAssetsDirectory()` resolves assets relative to the executable directory first:
+CMake copies `assets/` alongside the built `Chess` binary after every build, and `Application::resolveAssetsDirectory()` resolves assets relative to the executable directory first:
 
-```powershell
-# Launch Release graphical application
-.\build\Release\Chess.exe
+5. **Run the game from the terminal (inside `Chess/`):**
 
-# Launch Debug graphical application
-.\build\Debug\Chess.exe
-```
+   ```powershell
+   # Windows multi-config build (Ninja Multi-Config / Visual Studio)
+   .\build\Release\Chess.exe
+
+   # Or Debug build
+   .\build\Debug\Chess.exe
+
+   # Windows single-config generator (e.g. MinGW Makefiles / Ninja)
+   .\build\Chess.exe
+   ```
+
+   *(On Linux / macOS: run `./build/Chess`.)*
+
+   **Or without a terminal (Windows):** open `build\Release` in File Explorer and double-click `Chess.exe`.
 
 ---
 
