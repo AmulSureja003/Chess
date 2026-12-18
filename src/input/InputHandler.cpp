@@ -1,16 +1,14 @@
 #include "input/InputHandler.hpp"
 
+#include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
-
-#include <cmath>
 
 namespace chess::input
 {
 
 void InputHandler::beginFrame()
 {
-    m_mouse.leftJustPressed = false;
-    m_mouse.leftJustReleased = false;
+    m_events.clear();
     m_pendingResize.reset();
 }
 
@@ -30,40 +28,41 @@ void InputHandler::handleEvent(const sf::Event& event)
 
     if (const auto* pressed = event.getIf<sf::Event::MouseButtonPressed>())
     {
+        m_mousePosition = pressed->position;
         if (pressed->button == sf::Mouse::Button::Left)
         {
-            m_mouse.position = pressed->position;
-            m_mouse.pressOrigin = pressed->position;
-            m_mouse.leftDown = true;
-            m_mouse.leftJustPressed = true;
-            m_mouse.isDragging = false;
+            m_events.push_back(InputEvent{InputEventType::LeftPressed, pressed->position});
         }
-        return;
-    }
-
-    if (const auto* moved = event.getIf<sf::Event::MouseMoved>())
-    {
-        m_mouse.position = moved->position;
-        if (m_mouse.leftDown && !m_mouse.isDragging)
+        else if (pressed->button == sf::Mouse::Button::Right)
         {
-            const float dx = static_cast<float>(m_mouse.position.x - m_mouse.pressOrigin.x);
-            const float dy = static_cast<float>(m_mouse.position.y - m_mouse.pressOrigin.y);
-            if (std::hypot(dx, dy) >= DRAG_THRESHOLD_PIXELS)
-            {
-                m_mouse.isDragging = true;
-            }
+            m_events.push_back(InputEvent{InputEventType::RightPressed, pressed->position});
         }
         return;
     }
 
     if (const auto* released = event.getIf<sf::Event::MouseButtonReleased>())
     {
+        m_mousePosition = released->position;
         if (released->button == sf::Mouse::Button::Left)
         {
-            m_mouse.position = released->position;
-            m_mouse.leftDown = false;
-            m_mouse.leftJustReleased = true;
-            m_mouse.isDragging = false;
+            m_events.push_back(InputEvent{InputEventType::LeftReleased, released->position});
+        }
+        return;
+    }
+
+    if (const auto* moved = event.getIf<sf::Event::MouseMoved>())
+    {
+        m_mousePosition = moved->position;
+        m_events.push_back(InputEvent{InputEventType::MouseMoved, moved->position});
+        return;
+    }
+
+    if (const auto* keyPressed = event.getIf<sf::Event::KeyPressed>())
+    {
+        if (keyPressed->scancode == sf::Keyboard::Scancode::Escape ||
+            keyPressed->code == sf::Keyboard::Key::Escape)
+        {
+            m_events.push_back(InputEvent{InputEventType::EscapePressed, m_mousePosition});
         }
     }
 }
@@ -80,9 +79,14 @@ std::optional<sf::Vector2u> InputHandler::consumeResize()
     return resize;
 }
 
-const MouseState& InputHandler::getMouseState() const
+const std::vector<InputEvent>& InputHandler::getEvents() const
 {
-    return m_mouse;
+    return m_events;
+}
+
+sf::Vector2i InputHandler::getMousePosition() const
+{
+    return m_mousePosition;
 }
 
 } // namespace chess::input

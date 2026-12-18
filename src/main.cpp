@@ -1,7 +1,12 @@
 #include "gui/Application.hpp"
 
-int main()
+#include <filesystem>
+
+int main(int /*argc*/, char* argv[])
 {
-    chess::gui::Application app;
+    const std::filesystem::path exePath = (argv != nullptr && argv[0] != nullptr)
+                                              ? std::filesystem::path(argv[0])
+                                              : std::filesystem::path{};
+    chess::gui::Application app(exePath);
     return app.run();
 }

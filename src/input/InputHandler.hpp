@@ -4,21 +4,27 @@
 #include <SFML/Window/Event.hpp>
 
 #include <optional>
+#include <vector>
 
 namespace chess::input
 {
 
-struct MouseState
+enum class InputEventType
 {
-    sf::Vector2i position{0, 0};
-    sf::Vector2i pressOrigin{0, 0};
-    bool leftDown = false;
-    bool leftJustPressed = false;
-    bool leftJustReleased = false;
-    bool isDragging = false;
+    LeftPressed,
+    LeftReleased,
+    RightPressed,
+    MouseMoved,
+    EscapePressed
 };
 
-// Translates raw SFML window and mouse events into per-frame input state
+struct InputEvent
+{
+    InputEventType type;
+    sf::Vector2i position{0, 0};
+};
+
+// Translates raw SFML events into ordered per-frame window, mouse, and key events
 class InputHandler
 {
 public:
@@ -27,14 +33,14 @@ public:
 
     bool isCloseRequested() const;
     std::optional<sf::Vector2u> consumeResize();
-    const MouseState& getMouseState() const;
+    const std::vector<InputEvent>& getEvents() const;
+    sf::Vector2i getMousePosition() const;
 
 private:
-    static constexpr float DRAG_THRESHOLD_PIXELS = 6.0f;
-
     bool m_closeRequested = false;
     std::optional<sf::Vector2u> m_pendingResize;
-    MouseState m_mouse;
+    sf::Vector2i m_mousePosition{0, 0};
+    std::vector<InputEvent> m_events;
 };
 
 } // namespace chess::input

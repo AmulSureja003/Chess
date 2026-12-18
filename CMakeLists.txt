@@ -84,6 +84,10 @@ add_executable(ChessGame
     src/main.cpp
     src/resources/ResourceManager.cpp
     src/input/InputHandler.cpp
+    src/input/BoardController.cpp
+    src/gui/Button.cpp
+    src/gui/GameplayHud.cpp
+    src/gui/MainMenu.cpp
     src/gui/Renderer.cpp
     src/gui/Application.cpp
 )
@@ -94,6 +98,12 @@ target_link_libraries(ChessGame PRIVATE
     SFML::System
 )
 chess_configure_target(ChessGame TRUE)
+
+add_custom_command(TARGET ChessGame POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:ChessGame>/assets"
+)
 
 # ---------------------------------------------------------------------------
 # Automated Engine Unit Tests (pure C++17, no graphical window)
@@ -109,3 +119,27 @@ target_link_libraries(chess_tests PRIVATE
 chess_configure_target(chess_tests TRUE)
 
 add_test(NAME ChessEngineTests COMMAND chess_tests)
+
+# ---------------------------------------------------------------------------
+# Graphical Board & Resource Verification Tests (offscreen RenderTexture)
+# ---------------------------------------------------------------------------
+add_executable(gui_board_tests
+    tests/test_gui_board.cpp
+    src/resources/ResourceManager.cpp
+    src/input/InputHandler.cpp
+    src/input/BoardController.cpp
+    src/gui/Button.cpp
+    src/gui/GameplayHud.cpp
+    src/gui/MainMenu.cpp
+    src/gui/Renderer.cpp
+    src/gui/Application.cpp
+)
+target_link_libraries(gui_board_tests PRIVATE
+    chess_engine
+    SFML::Graphics
+    SFML::Window
+    SFML::System
+)
+chess_configure_target(gui_board_tests TRUE)
+
+add_test(NAME GuiBoardTests COMMAND gui_board_tests)
