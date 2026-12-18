@@ -128,9 +128,10 @@ All difficulties enforce identical FIDE/standard chess rules (`GameRules::isMove
 - **Check, Checkmate, Stalemate & Draws:**
   - **Check & Checkmate:** `MoveValidator::isKingInCheck()` and `!hasAnyLegalMoves()`.
   - **Stalemate:** King not in check and zero legal moves.
-  - **Threefold / Fivefold Repetition:** In-memory `std::unordered_map<std::string, int>` keyed on board placement, turn, castling rights, and **legally executable** en passant availability (`GameRules::buildPositionKey()`). Threefold enables manual `Claim Draw`; fivefold draws automatically unless checkmate occurs first.
-  - **Fifty-Move / Seventy-Five-Move Rule:** `m_halfMoveClock` increments on quiet moves and resets on pawn moves/captures. `100` halfmoves enables `Claim Draw`; `150` halfmoves ends in automatic draw unless checkmate occurs first.
+  - **Threefold / Fivefold Repetition:** In-memory `std::unordered_map<std::string, int>` keyed on board placement, turn, castling rights, and **legally executable** en passant availability (`GameRules::buildPositionKey()`). Threefold enables manual `Claim Draw`; fivefold (2014+ FIDE automatic draw rule) ends the match unless checkmate occurs first.
+  - **Fifty-Move / Seventy-Five-Move Rule:** `m_halfMoveClock` increments on quiet moves and resets on pawn moves/captures. `100` halfmoves enables `Claim Draw`; `150` halfmoves (2014+ FIDE automatic draw rule) ends in an automatic draw unless checkmate occurs first.
   - **Dead Positions (`GameRules::isDeadPosition`):** Detects `K vs K`, `K+N vs K`, and `K+B(s)` where every bishop stands on the same square color.
+  - **Algebraic Notation (`Game` / `MoveRecord`):** Records FIDE Appendix C Standard Algebraic Notation (`e4`, `exf5`, `exd6 e.p.`, `Nc3`, `Ngf3`, `O-O`, `O-O-O`, `e8=Q`, `+`, `#`) and game result tokens (`1-0`, `0-1`, `1/2-1/2`).
 
 ---
 
@@ -202,7 +203,7 @@ All AI logic runs offline in native C++17 (`src/ai/`):
 - **Duplicate Prevention:** `GameHistoryManager` checks both an in-memory `std::unordered_set<std::string>` (`m_recordedIds`) and disk existence (`getHistoryFilePath(gameId)`) before writing.
 - **History Browser & Match Details:**
   - **Game History** screen displays `gameId`, game mode (`Player vs Computer` or `Player 1 vs Player 2`), difficulty, completion timestamp, winner/draw result, ending reason, scores, and total completed moves.
-  - **Match Details** screen (`GameHistoryDetailsScreen`) displays full match metadata and paginated algebraic move history (`1. e2-e4   f7-f5`).
+  - **Match Details** screen (`GameHistoryDetailsScreen`) displays full match metadata (including result notation `1-0`, `0-1`, `1/2-1/2`) and paginated FIDE Standard Algebraic Notation move history (`1. e4   f5`).
   - Supports deleting individual records (`DeleteHistoryConfirmation`) and clearing all history after confirmation (`ClearHistoryConfirmation`).
 
 ---
@@ -422,7 +423,7 @@ Chess/
 │   │   └── SaveGameManager.{hpp,cpp}     # Save, list, load, and delete operations
 │   └── main.cpp                          # Program entry point forwarding executable path
 ├── tests/
-│   ├── test_engine.cpp                   # Core engine, special moves & Perft (depths 1..4) tests
+│   ├── test_engine.cpp                   # Core engine, special moves, SAN & Perft (1..4, optional --perft5)
 │   ├── test_storage.cpp                  # Save/load v1/v2, corrupt JSON, failed write & history tests
 │   ├── test_ai.cpp                       # BoardEvaluator, Easy/Minimax/Alpha-Beta & async thread tests
 │   └── test_gui_board.cpp                # Offscreen RenderTexture, input, HUD & full GUI workflow tests
@@ -501,7 +502,7 @@ ctest --test-dir build -C Debug --output-on-failure
 ```
 
 Individual test executables and coverage:
-1. **`chess_tests` (`ChessEngineTests`):** Board setup, coordinates, all 6 piece rules, pins, checks, castling, en passant, promotions, draw rules, scoring, and **Perft** move-generation verification (starting position depths 1–4: `20`, `400`, `8,902`, `197,281`; plus Kiwipete, pin endgame, and promotion/castling FENs).
+1. **`chess_tests` (`ChessEngineTests`):** Board setup, coordinates, all 6 piece rules, pins, checks, castling, en passant, promotions, draw rules, FIDE SAN disambiguation, scoring, and **Perft** move-generation verification (starting position depths 1–4: `20`, `400`, `8,902`, `197,281`; optional `chess_tests --perft5` for depth 5: `4,865,609`; plus Kiwipete, pin endgame, and promotion/castling FENs).
 2. **`storage_tests` (`StorageTests`):** Complete state save/load round-trips across restarts, `formatVersion` 1 and 2 loading, castling/en passant/draw continuation after loading, multiple saves, deletion, corrupted/incompatible/missing files, atomic safe write preservation, duplicate history prevention, and history deletion/clear.
 3. **`ai_tests` (`ChessAiTests`):** `BoardEvaluator` centipawn weights and mate priority, `Easy` / `Medium` (Minimax) / `Expert` (Alpha-Beta) move searches, tactical mates, check response, AI pawn promotion, castling/en passant legal move generation, `GameController` turn blocking, worker cancellation on restart, and saving/reloading mid-AI turn.
 4. **`gui_board_tests` (`GuiBoardTests`):** Offscreen `sf::RenderTexture` verification, coordinate mapping & multi-size resize stability, mouse/drag/keyboard controls, difficulty hint rules, HUD synchronization, mode/difficulty navigation, Single Player async UI workflow, Pawn Promotion modal, and full Save/Load/History GUI flows.
@@ -533,6 +534,7 @@ Runtime user data (`saves/` and `history/`) is stored per-user under `%APPDATA%\
 
 - **AI Playing Strength & Depth:** The custom offline AI uses iterative Minimax (depth `2`–`3`) and Alpha-Beta Pruning (depth `4`–`5`, adaptive) with heuristic evaluation and a fixed time limit rather than transposition tables, quiescence search, or endgame tablebases.
 - **Dead-Position Detection Scope:** `GameRules::isDeadPosition()` detects material-based dead positions (`K vs K`, `K+N vs K`, and same-color `K+B(s)`). Rare non-material blocked-pawn dead positions are not automatically detected.
+- **Unimplemented FIDE Over-the-Board / Tournament Rules:** Resignation (Art. 5.1.b), mutual draw offers/agreements (`Art. 5.2.c`, `9.1`, `C.13`), chess clocks / time controls (`Art. 6`), Rapidplay/Blitz/Chess960/Visually Impaired appendices, and physical touch-move/arbiter procedures are intentionally omitted or out of scope for this casual desktop edition. Additionally, `GameplayHud` surfaces the `Claim Draw` button only once the current board position satisfies threefold repetition or the 50-move rule (`Art. 9.2.b` / `9.3.b`), whereas pre-move draw claims (`Art. 9.2.a` / `9.3.a`) exist only at the `chess_engine::Game` API level.
 - **Platform Testing Coverage:** Builds, static Windows GUI packaging, PE subsystem checks, CTest suites, and live window captures were verified on **Windows 10/11 (x64)** with WinLibs MinGW-w64; separate clean-host testing without dev tools and native Linux/macOS GUI runs were not executed in this environment.
 
 ---
